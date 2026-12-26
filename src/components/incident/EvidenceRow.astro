@@ -1,0 +1,47 @@
+---
+import type { PublicSource } from "../../registry/public";
+import Link from "../ui/Link.astro";
+
+interface Props {
+  sources: PublicSource[];
+  evidence: { sourceId: string }[];
+}
+
+const { sources, evidence } = Astro.props;
+---
+
+<li>
+  <slot />
+  <span>
+    {sources.map(
+      ({ id, title }, index) =>
+        evidence.some(({ sourceId }) => id === sourceId) && (
+          <Link
+            href={`#fuente-${id}`}
+            aria-label={`Fuente ${index + 1}: ${title}`}
+          >
+            Fuente {index + 1}
+          </Link>
+        ),
+    )}
+  </span>
+</li>
+
+<style>
+  li,
+  span {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-1) var(--space-3);
+  }
+
+  li {
+    padding-block: var(--space-1);
+    justify-content: space-between;
+  }
+
+  span {
+    font-size: var(--text-small);
+  }
+</style>

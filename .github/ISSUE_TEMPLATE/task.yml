@@ -1,6 +1,6 @@
 name: Definir una tarea
 description: Planifica trabajo de mantenimiento, documentación, pruebas o automatización.
-title: "[Tarea] "
+title: "[Task] "
 labels: [task]
 body:
   - type: markdown

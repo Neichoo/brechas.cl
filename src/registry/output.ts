@@ -45,9 +45,17 @@ function markers(snapshot: unknown) {
 	return values;
 }
 
-function contains(text: string, marker: string) {
+function contains(text: string, marker: string, incidentId: boolean) {
 	// Avoid matching ordinary counts and words like 'request' in code and prose.
 	if (/^(?:\p{L}+|\d+)$/u.test(marker)) {
+		// An incident can also be a final path segment, index key or TSV cell.
+		if (
+			incidentId &&
+			(new RegExp(`/${marker}(?=["'?#<>\\s]|$)`).test(text) ||
+				text.includes(`"${marker}"`) ||
+				new RegExp(`(?:^|\\t)${marker}\\t|\\t${marker}$`, "m").test(text))
+		)
+			return true;
 		return (
 			text === marker ||
 			text.startsWith(`${marker}.`) ||
@@ -62,10 +70,31 @@ function contains(text: string, marker: string) {
 	return text.includes(marker);
 }
 
+function containsOmittedUrl(text: string, marker: string, linked: string[]) {
+	// A public link can start with an omitted URL. Exempt only that occurrence.
+	let index = text.indexOf(marker);
+	while (index !== -1) {
+		if (
+			!linked.some(
+				(url) => url.startsWith(marker) && text.startsWith(url, index),
+			)
+		)
+			return true;
+		index = text.indexOf(marker, index + marker.length);
+	}
+	return false;
+}
+
 function inspect(registry: Registry, dist: string) {
+	const incidentIds = new Set(registry.incidents.map(({ id }) => id));
+	const urls = new Set(registry.sources.map(({ url }) => url));
+	const projected = projectPublicRegistry(registry);
+	const linked = projected.sources.flatMap(({ url }) => [
+		url,
+		url.replaceAll("&", "&amp;"),
+	]);
 	const omitted = markers(registry);
-	for (const value of markers(projectPublicRegistry(registry)))
-		omitted.delete(value);
+	for (const value of markers(projected)) omitted.delete(value);
 	// Serialized JSON can also be embedded in HTML and scripts.
 	for (const value of Array.from(omitted))
 		omitted.add(JSON.stringify(value).slice(1, -1));
@@ -74,7 +103,10 @@ function inspect(registry: Registry, dist: string) {
 			throw new Error("Unsafe static output");
 		}
 		for (const marker of omitted) {
-			if (contains(text, marker)) throw new Error("Unsafe static output");
+			const match = urls.has(marker)
+				? containsOmittedUrl(text, marker, linked)
+				: contains(text, marker, incidentIds.has(marker));
+			if (match) throw new Error("Unsafe static output");
 		}
 	}
 	let files = 0;
@@ -86,13 +118,15 @@ function inspect(registry: Registry, dist: string) {
 			else if (file.isFile()) {
 				const text = readFileSync(path, "utf8");
 				check(text);
-				const html = text
+				// Astro's define:vars escapes '<' in inline JSON.
+				const decoded = text
+					.replace(/\\u003[cC]/g, "<")
 					.replaceAll("&quot;", '"')
 					.replaceAll("&#39;", "'")
 					.replaceAll("&lt;", "<")
 					.replaceAll("&gt;", ">")
 					.replaceAll("&amp;", "&");
-				if (html !== text) check(html);
+				if (decoded !== text) check(decoded);
 				files++;
 			} else throw new Error("Unexpected output type");
 		}

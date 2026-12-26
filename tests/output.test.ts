@@ -50,6 +50,11 @@ test("rejects an unauthorized summary in nested metadata without echoing the fil
 test.each([
 	["entries.json", JSON.stringify({ summary: 'Updated "summary" < 2' })],
 	["entry.html", "<p>Updated &quot;summary&quot; &lt; 2</p>"],
+	[
+		"entry.html",
+		String.raw`<script>const summary = "Updated \"summary\" \u003C 2";</script>`,
+	],
+	["entry.js", String.raw`const summary = "Updated \"summary\" \u003c 2";`],
 ])("rejects escaped unprojected copy (case %#)", (name, text) => {
 	const snapshot = registrySchema.parse({
 		...registry,
@@ -141,19 +146,72 @@ test("allows projected and shared information, ordinary words and partial ID mat
 	assertPublicOutput(mixed, dist);
 });
 
-test("distinguishes numeric IDs from ordinary counts", () => {
-	const snapshot = registrySchema.parse({
+test("allows a longer projected URL but still rejects a separate omitted URL in the same output", () => {
+	const url = `${original.url}?folio=23`;
+	const linked = `${url}7&lang=es`;
+	const data = registrySchema.parse({
 		...registry,
-		incidents: [{ ...incident, id: "1" }],
+		sources: [
+			{ ...original, url: linked },
+			registry.sources[1],
+			{ ...original, id: "unused", url },
+		],
+		incidents: [{ ...incident, publicCopy }],
+	});
+	const snapshot = registrySchema.parse({
+		...data,
+		incidents: [syntheticAuthorization(data.incidents[0], data)],
 	});
 	const dist = output();
-	add(dist, "data.json", '{"count":1}');
+	add(dist, "links.html", `<a href="${linked.replace("&", "&amp;")}">Ver</a>`);
 	assertPublicOutput(snapshot, dist);
-	add(dist, "cases/1/index.html", "ok");
-	expect(() => assertPublicOutput(snapshot, dist)).toThrow(
-		/^Unsafe static output$/,
-	);
+	for (const entries of [[url], [linked, url], [url, linked]]) {
+		add(dist, "sources.json", JSON.stringify(entries));
+		expect(() => assertPublicOutput(snapshot, dist)).toThrow(
+			/^Unsafe static output$/,
+		);
+	}
 });
+
+const simpleIds = registrySchema.parse({
+	...registry,
+	incidents: ["pruebasintetica", "791"].map((id) => ({ ...incident, id })),
+});
+
+test("allows ordinary counts, words, source-like keys and partial incident IDs", () => {
+	const dist = output();
+	add(dist, "data.json", '{"count":791,"request":true,"7910":{}}');
+	add(dist, "index.tsv", "1\tpruebasintetica-otra\t1791");
+	add(
+		dist,
+		"index.html",
+		'<a href="/cases/pruebasinteticas">La pruebasintetica suma 791 casos.</a>',
+	);
+	assertPublicOutput(simpleIds, dist);
+});
+
+test.each([
+	["cases/791/index.html", "ok"],
+	["listing.html", '<a href="/cases/pruebasintetica">Ver</a>'],
+	[
+		"detail.html",
+		'<meta property="og:url" content="https://synthetic.test/cases/791">',
+	],
+	["data.json", '{"pruebasintetica":{}}'],
+	["data.json", '{"791":{}}'],
+	["search.tsv", "0\tpruebasintetica\t1"],
+	["search.tsv", "id\tindex\n791\t1"],
+	["search.tsv", "0\t791\r\n"],
+])(
+	"rejects whole omitted incident IDs in structured output (case %#)",
+	(name, text) => {
+		const dist = output();
+		add(dist, name, text);
+		expect(() => assertPublicOutput(simpleIds, dist)).toThrow(
+			/^Unsafe static output$/,
+		);
+	},
+);
 
 test.each([
 	["nested/outdated-case/index.html", "ok"],

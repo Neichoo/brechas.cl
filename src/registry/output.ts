@@ -1,5 +1,5 @@
 import { lstatSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { visit as visitJson } from "jsonc-parser";
 import {
 	type PublicRegistry,
@@ -78,6 +78,22 @@ function routePath(path: string) {
 	return new RegExp(`/${path}(?:/|(?:\\.html)?(?=["'?#<>\\s]|$))`);
 }
 
+// A control's own identifiers and printed fragment examples aren't record IDs.
+// Keep script bodies, links, metadata and data attributes available for inspection.
+function idContexts(html: string) {
+	return html.replace(
+		/<script\b[^>]*>.*?<\/script>|<code>#\/[^\s<]+<\/code>|<[a-z][^>]*>/gis,
+		(tag) => {
+			if (/^<script\b/i.test(tag)) return tag;
+			if (/^<code>#\//i.test(tag)) return "";
+			return tag.replace(
+				/\s(?:id|for|class|role|tabindex)=(["'])[a-z0-9]+\1/gi,
+				"",
+			);
+		},
+	);
+}
+
 function contains(text: string, marker: string, incidentId: boolean) {
 	// Avoid matching ordinary counts and words like 'request' in code and prose.
 	if (simple.test(marker)) {
@@ -131,10 +147,14 @@ function mentionsName(text: string, name: string) {
 		},
 	);
 	if (inData) return true;
-	const copy =
-		/<meta\b[^>]*?\scontent\s*=\s*(["'])(.*?)\1|(?:<\/?[a-z][^>]*>|<!--.*?-->)([^<]*)/gis;
-	for (const [, , content, visible] of html.matchAll(copy)) {
-		if (word.test(content ?? visible)) return true;
+	const metadata =
+		/<meta\b[^>]*?\scontent\s*=\s*(?:(["'])(.*?)\1|([^\s"'`=<>]+))/gis;
+	for (const [, , quoted, unquoted] of html.matchAll(metadata)) {
+		if (word.test(quoted ?? unquoted)) return true;
+	}
+	const copy = /(?:<\/?[a-z][^>]*>|<!--.*?-->)([^<]*)/gis;
+	for (const [, visible] of html.matchAll(copy)) {
+		if (word.test(visible)) return true;
 	}
 	return false;
 }
@@ -207,13 +227,16 @@ function inspect(registry: Registry, dist: string) {
 		["organizaciones", omittedIds("organizations")],
 	] as const;
 	const omittedRoutes = collections.flatMap(([path, ids]) =>
-		Array.from(ids, (id) => routePath(`${path}/${id}`)),
+		Array.from(ids, (id) => ({
+			route: routePath(`${path}/${id}`),
+			relative: new RegExp(`\\shref=(["'])${path}/${id}/\\1`),
+		})),
 	);
 	// Only a complete external citation in JSON or an Astro attribute explains a matching path.
 	const citations = new Set<string>();
 	for (const { url } of projected.sources) {
 		if (new URL(url).origin === "https://brechas.cl") continue;
-		if (!omittedRoutes.some((route) => route.test(url))) continue;
+		if (!omittedRoutes.some(({ route }) => route.test(url))) continue;
 		citations.add(JSON.stringify(url));
 		citations.add(
 			`"${url.replaceAll("&", "&amp;").replaceAll('"', "&quot;")}"`,
@@ -225,20 +248,28 @@ function inspect(registry: Registry, dist: string) {
 			.filter((name) => /^\p{L}+$/u.test(name)),
 	);
 	const omitted = omittedMarkers(registry, projected);
-	function check(text: string) {
+	function check(text: string, pageDirectory?: string) {
 		if (internalField.test(text) || internalKey.test(text)) {
 			throw new Error("Unsafe static output");
 		}
 		let links = text;
 		for (const citation of citations) links = links.replaceAll(citation, '""');
-		if (omittedRoutes.some((route) => route.test(links)))
+		if (
+			omittedRoutes.some(
+				({ route, relative }) =>
+					route.test(links) || (pageDirectory === dist && relative.test(links)),
+			)
+		)
 			throw new Error("Unsafe static output");
 		for (const [marker, overlaps] of omitted) {
 			if (!text.includes(marker)) continue;
+			const isId = collections.some(([, ids]) => ids.has(marker));
 			// Keep JSON strings valid while masking complete occurrences for this marker.
-			let candidate = maskCategory(text, marker);
+			let candidate = maskCategory(isId ? links : text, marker);
 			for (const complete of overlaps)
 				candidate = candidate.replaceAll(complete, "\uFFFC");
+			if (pageDirectory && isId && simple.test(marker))
+				candidate = idContexts(candidate);
 			if (
 				contains(candidate, marker, incidents.has(marker)) ||
 				(singleWordNames.has(marker) && mentionsName(candidate, marker))
@@ -252,13 +283,23 @@ function inspect(registry: Registry, dist: string) {
 			([path]) => directory === join(dist, path),
 		)?.[1];
 		for (const file of readdirSync(directory, { withFileTypes: true })) {
-			if (ids?.has(file.name)) throw new Error("Unsafe static output");
+			if (
+				ids?.has(
+					file.isFile() && file.name !== "index.html"
+						? basename(file.name, ".html")
+						: file.name,
+				)
+			)
+				throw new Error("Unsafe static output");
 			check(file.name);
 			const path = join(directory, file.name);
 			if (file.isDirectory()) scan(path);
 			else if (file.isFile()) {
 				const text = readFileSync(path, "utf8");
-				check(text);
+				const pageDirectory = file.name.endsWith(".html")
+					? directory
+					: undefined;
+				check(text, pageDirectory);
 				// Astro's define:vars escapes '<' in inline JSON.
 				const decoded = text
 					.replace(/\\u003[cC]/g, "<")
@@ -267,7 +308,7 @@ function inspect(registry: Registry, dist: string) {
 					.replaceAll("&lt;", "<")
 					.replaceAll("&gt;", ">")
 					.replaceAll("&amp;", "&");
-				if (decoded !== text) check(decoded);
+				if (decoded !== text) check(decoded, pageDirectory);
 				files++;
 			} else throw new Error("Unexpected output type");
 		}

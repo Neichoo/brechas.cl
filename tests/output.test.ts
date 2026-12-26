@@ -207,8 +207,13 @@ test.each([
 	["page.html", "<p>Incidente <!-- fuente -->de Nublaficticia</p>"],
 	[
 		"page.html",
+		'<p itemscope><meta itemprop="datePublished" content="2026-01-01">Aviso de Nublaficticia.</p>',
+	],
+	[
+		"page.html",
 		'<meta name="description" content = "Incidente de Nublaficticia">',
 	],
+	["page.html", '<meta name="description" content=Nublaficticia>'],
 	[
 		"page.html",
 		'<meta property="og:title" content="Incidente de Nublaficticia">',
@@ -239,6 +244,7 @@ test.each([
 
 test("does not treat partial names or code identifiers as organization mentions", () => {
 	const dist = output();
+	add(dist, "index.html", '<meta name="description" content=Nublaficticias>');
 	add(
 		dist,
 		"page.html",
@@ -305,7 +311,10 @@ test("rejects a withdrawn one-word page title with the site suffix but allows it
 
 test.each([
 	[`brechas/${organization.id}/index.html`, "ok"],
+	[`brechas/${organization.id}.html`, "ok"],
 	["index.html", `<a href="/brechas/${organization.id}/">Ver</a>`],
+	["index.html", `<a href="brechas/${organization.id}/">Ver</a>`],
+	["extra.html", `<a href='brechas/${organization.id}/'>Ver</a>`],
 	["index.html", `<a href="/brechas/${organization.id}">Ver</a>`],
 	["index.html", `<a href="/brechas/${organization.id}#fuentes">Ver</a>`],
 	["index.json", JSON.stringify({ url: `/brechas/${organization.id}/` })],
@@ -338,6 +347,33 @@ test.each([
 		assertPublicOutput(snapshot, dist);
 		add(dist, file, text);
 		expect(() => assertPublicOutput(snapshot, dist)).toThrow(
+			/^Unsafe static output$/,
+		);
+	},
+);
+
+test.each([
+	["brechas", "other-case"],
+	["organizaciones", "other-group"],
+])(
+	"allows an omitted ID only inside its complete projected external citation (case %#)",
+	(collection, id) => {
+		const url = `https://synthetic.test/${collection}/${id}/`;
+		const data = registrySchema.parse({
+			organizations: [organization, { ...organization, id: "other-group" }],
+			sources: [{ ...original, url }, registry.sources[1]],
+			incidents: [
+				{ ...incident, publicCopy },
+				{ ...incident, id: "other-case" },
+			],
+		});
+		data.incidents[0] = syntheticAuthorization(data.incidents[0], data);
+		const dist = output();
+		add(dist, "index.html", `<a href="${url}">Fuente</a>`);
+		add(dist, "sources.json", JSON.stringify({ url }));
+		assertPublicOutput(data, dist);
+		add(dist, "sources.json", JSON.stringify({ url, id }));
+		expect(() => assertPublicOutput(data, dist)).toThrow(
 			/^Unsafe static output$/,
 		);
 	},
@@ -378,7 +414,10 @@ test("an external citation with a withdrawn path does not authorize a local rout
 
 test.each([
 	[`organizaciones/${current.id}/index.html`, "ok"],
+	[`organizaciones/${current.id}.html`, "ok"],
 	["index.html", `<a href="/organizaciones/${current.id}/">Ver</a>`],
+	["index.html", `<a href="organizaciones/${current.id}/">Ver</a>`],
+	["extra.html", `<a href='organizaciones/${current.id}/'>Ver</a>`],
 ])(
 	"rejects an omitted profile route even when its ID remains public as an incident (case %#)",
 	(file, text) => {
@@ -509,12 +548,17 @@ test.each([
 	["cases/791/index.html", "ok"],
 	["listing.html", '<a href="/cases/pruebasintetica">Ver</a>'],
 	["listing.html", '<a href="/brechas/pruebasintetica.html">Ver</a>'],
+	["listing.html", '<a href="#/documentos/791">Ver</a>'],
+	["listing.html", '<li data-id="pruebasintetica"></li>'],
+	["detail.html", '<meta name="description" content="791">'],
+	["detail.html", '<script>const id="pruebasintetica";</script>'],
 	[
 		"detail.html",
 		'<meta property="og:url" content="https://synthetic.test/cases/791">',
 	],
 	["data.json", '{"pruebasintetica":{}}'],
 	["data.json", '{"791":{}}'],
+	["data.json", '{"id":"791"}'],
 	["search.tsv", "0\tpruebasintetica\t1"],
 	["search.tsv", "id\tindex\n791\t1"],
 	["search.tsv", "0\t791\r\n"],

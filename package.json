@@ -24,7 +24,7 @@
 	"description": "Registro público de brechas de seguridad en Chile",
 	"scripts": {
 		"dev": "astro dev",
-		"build": "astro build",
+		"build": "node src/registry/build-site.ts",
 		"preview": "astro preview",
 		"test": "vitest run",
 		"test:coverage": "vitest run --coverage",

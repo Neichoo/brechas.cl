@@ -13,21 +13,27 @@ export type OrganizationPresentation = PublicOrganization & {
 	displayName?: string;
 };
 
+// Compare equivalent spellings without rewriting the public label.
+export function labelKey(text: string) {
+	return text.normalize().replace(/\s+/g, " ");
+}
+
 // Label the full public directory before selecting an incident's organizations.
 export function labelOrganizations(
 	organizations: readonly PublicOrganization[],
 ) {
-	const key = (text: string) => text.normalize().replace(/\s+/g, " ");
-	const byName = Map.groupBy(organizations, ({ name }) => key(name));
+	const byName = Map.groupBy(organizations, ({ name }) => labelKey(name));
 	const directory = organizations.map((organization) => {
 		const { name } = organization;
-		let matches = byName.get(key(name)) ?? [];
+		let matches = byName.get(labelKey(name)) ?? [];
 		const qualifier: string[] = [];
 		for (const field of ["country", "sector", "id"] as const) {
 			if (matches.length < 2) break;
 			const value = organization[field];
 			qualifier.push(value);
-			matches = matches.filter((other) => key(other[field]) === key(value));
+			matches = matches.filter(
+				(other) => labelKey(other[field]) === labelKey(value),
+			);
 		}
 		const displayName = qualifier.length
 			? `${name} (${qualifier.join(", ")})`
@@ -36,14 +42,16 @@ export function labelOrganizations(
 	});
 
 	// A qualified label can itself be another public organization's literal name.
-	const byLabel = Map.groupBy(directory, ({ displayName }) => key(displayName));
+	const byLabel = Map.groupBy(directory, ({ displayName }) =>
+		labelKey(displayName),
+	);
 	for (const matches of byLabel.values()) {
 		if (matches.length < 2) continue;
 		for (const item of matches) {
 			// Unique slugs distinguish new labels; keep existing labels reserved.
 			do {
 				item.displayName += ` (${item.id})`;
-			} while (byLabel.has(key(item.displayName)));
+			} while (byLabel.has(labelKey(item.displayName)));
 		}
 	}
 	return directory;

@@ -1,9 +1,12 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { assert, expect, test } from "vitest";
 import { matches, queryFromHash } from "../src/components/search/filters";
+import { projectPublicRegistry } from "../src/domain/publication";
 import { registrySchema } from "../src/domain/validation";
+import { verifyIncident } from "../src/domain/verification";
 import { loadRegistry } from "../src/registry/load";
+import { assertPublicOutput } from "../src/registry/output";
 import {
 	incident,
 	organization,
@@ -153,6 +156,44 @@ test("separate results distinguish public namesakes and show only the linked org
 	}
 }, 60_000);
 
+test.each(["sector", "0", "2"])(
+	"a withdrawn ID can coincide with interface markup or a printed fragment but not a real link (case %#)",
+	(id) => {
+		const { dist, build } = createAstroSite();
+		const data = loadRegistry(demo);
+		const payment = data.incidents.find((item) => item.id === "demo-pagos");
+		assert(payment?.editorialReview.decision === "confirmed");
+		assert(payment.privacyReview?.decision === "approved");
+		assert(payment.publicationDecision?.decision === "authorized");
+		payment.id = id;
+		const { revision } = verifyIncident(payment, data).review;
+		payment.editorialReview.revision = revision;
+		payment.privacyReview.revision = revision;
+		payment.publicationDecision.revision = revision;
+		expect(
+			projectPublicRegistry(data).incidents.some((item) => item.id === id),
+		).toBe(true);
+		payment.publicationDecision = {
+			decision: "withdrawn",
+			withdrawnBy: "demo-interno-publicacion",
+			withdrawnOn: "2026-02-12",
+			rationale: "Synthetic withdrawal.",
+			revision,
+		};
+		build(data);
+		expect(listing(dist)).toContain("4 incidentes");
+		expect(existsSync(join(dist, "brechas", id))).toBe(false);
+		writeFileSync(
+			join(dist, "extra.html"),
+			`<a href="/brechas/${id}/">Ver</a>`,
+		);
+		expect(() => assertPublicOutput(data, dist)).toThrow(
+			/^Unsafe static output$/,
+		);
+	},
+	60_000,
+);
+
 test("withdrawing a numeric incident keeps one working option for canonically equivalent sectors", () => {
 	const { dist, build } = createAstroSite();
 	const organizations = [
@@ -192,9 +233,9 @@ test("withdrawing a numeric incident keeps one working option for canonically eq
 	const html = listing(dist);
 	expect(html).not.toContain('href="/brechas/1/"');
 	expect(html.normalize().match(/>Educación<\/option>/g)).toHaveLength(1);
-	const option = html.match(
-		/<option\b[^>]*value="([^"]+)"[^>]*>Educación<\/option>/,
-	);
+	const option = html
+		.normalize()
+		.match(/<option\b[^>]*value="([^"]+)"[^>]*>Educación<\/option>/);
 	assert(option);
 	const results = html.match(/<li\b[^>]*data-sectors=.*?<\/li>/gs) ?? [];
 	const selected = results.filter((row) =>
@@ -203,6 +244,61 @@ test("withdrawing a numeric incident keeps one working option for canonically eq
 	expect(selected).toHaveLength(2);
 	expect(selected.join("")).toContain('href="/brechas/norte/"');
 	expect(selected.join("")).toContain('href="/brechas/sur/"');
+}, 60_000);
+
+test("sector options group equivalent labels but retain a published spelling after withdrawal", () => {
+	const { dist, build } = createAstroSite();
+	const composed = "Educación superior";
+	const decomposed = "Educacio\u0301n superior";
+	const data = registrySchema.parse({
+		organizations: [
+			{ ...organization, id: "norte", sector: composed },
+			{ ...organization, id: "sur", sector: decomposed },
+			{ ...organization, id: "este", sector: "Comercio  local" },
+			{ ...organization, id: "oeste", sector: "Comercio\tlocal" },
+		],
+		sources,
+		incidents: [
+			{ ...incident, publicCopy, id: "primero", organizationIds: ["norte"] },
+			{ ...incident, publicCopy, id: "segundo", organizationIds: ["sur"] },
+			{
+				...incident,
+				publicCopy,
+				id: "tercero",
+				organizationIds: ["este", "oeste"],
+			},
+		],
+	});
+	data.incidents = data.incidents.map((item) =>
+		syntheticAuthorization(item, data),
+	);
+	const first = data.incidents[0];
+	assert(first.publicationDecision?.decision === "authorized");
+	first.publicationDecision = {
+		decision: "withdrawn",
+		withdrawnBy: "synthetic-publisher",
+		withdrawnOn: "2026-01-23",
+		rationale: "Synthetic withdrawal.",
+		revision: first.publicationDecision.revision,
+	};
+	build(data);
+	const html = listing(dist);
+	expect(html).toContain(`>${decomposed}</option>`);
+	expect(html).not.toContain(composed);
+	expect(html.match(/>Comercio\s+local<\/option>/g)).toHaveLength(1);
+	const option = html.match(
+		/<option\b[^>]*value="([^"]+)"[^>]*>Comercio\s+local<\/option>/,
+	);
+	assert(option);
+	expect(
+		html
+			.match(/<li\b[^>]*data-sectors="[^"]*".*?<\/li>/gs)
+			?.filter(
+				(row) =>
+					row.includes(`data-sectors="${option[1]}"`) &&
+					row.includes('href="/brechas/tercero/"'),
+			),
+	).toHaveLength(1);
 }, 60_000);
 
 test("filter options and results follow a shared source change and a withdrawal", () => {

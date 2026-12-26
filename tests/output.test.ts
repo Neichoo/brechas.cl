@@ -314,6 +314,7 @@ test.each([
 	[`brechas/${organization.id}.html`, "ok"],
 	["index.html", `<a href="/brechas/${organization.id}/">Ver</a>`],
 	["index.html", `<a href="brechas/${organization.id}/">Ver</a>`],
+	["extra.html", `<a href='brechas/${organization.id}/'>Ver</a>`],
 	["index.html", `<a href="/brechas/${organization.id}">Ver</a>`],
 	["index.html", `<a href="/brechas/${organization.id}#fuentes">Ver</a>`],
 	["index.json", JSON.stringify({ url: `/brechas/${organization.id}/` })],
@@ -416,6 +417,7 @@ test.each([
 	[`organizaciones/${current.id}.html`, "ok"],
 	["index.html", `<a href="/organizaciones/${current.id}/">Ver</a>`],
 	["index.html", `<a href="organizaciones/${current.id}/">Ver</a>`],
+	["extra.html", `<a href='organizaciones/${current.id}/'>Ver</a>`],
 ])(
 	"rejects an omitted profile route even when its ID remains public as an incident (case %#)",
 	(file, text) => {
@@ -546,12 +548,17 @@ test.each([
 	["cases/791/index.html", "ok"],
 	["listing.html", '<a href="/cases/pruebasintetica">Ver</a>'],
 	["listing.html", '<a href="/brechas/pruebasintetica.html">Ver</a>'],
+	["listing.html", '<a href="#/documentos/791">Ver</a>'],
+	["listing.html", '<li data-id="pruebasintetica"></li>'],
+	["detail.html", '<meta name="description" content="791">'],
+	["detail.html", '<script>const id="pruebasintetica";</script>'],
 	[
 		"detail.html",
 		'<meta property="og:url" content="https://synthetic.test/cases/791">',
 	],
 	["data.json", '{"pruebasintetica":{}}'],
 	["data.json", '{"791":{}}'],
+	["data.json", '{"id":"791"}'],
 	["search.tsv", "0\tpruebasintetica\t1"],
 	["search.tsv", "id\tindex\n791\t1"],
 	["search.tsv", "0\t791\r\n"],

@@ -98,6 +98,17 @@ test("labels distinguish names that render alike without rewriting the public na
 	});
 });
 
+test("labels stay distinct when a literal name already includes the qualifying slug", () => {
+	const network = { ...organization, name: "Red Ficticia", country: "Chile" };
+	const labels = labelOrganizations([
+		{ ...network, id: "red-a" },
+		{ ...network, id: "red-b", country: "Uruguay" },
+		{ ...network, id: "red-c", name: "Red Ficticia (Chile)" },
+		{ ...network, id: "red-d", name: "Red Ficticia (Chile) (red-a)" },
+	]);
+	expect(new Set(labels.map(({ displayName }) => displayName)).size).toBe(4);
+});
+
 test("public homonyms keep distinct links, metadata and histories even for their separate cases", () => {
 	const { dist, build } = createAstroSite();
 	const data = registrySchema.parse({
@@ -140,6 +151,69 @@ test("public homonyms keep distinct links, metadata and histories even for their
 		expect(html).toContain("Red Ficticia (Chile) y Red Ficticia (Uruguay)");
 		expect(html).toContain(`>${label}</p>`);
 	}
+}, 60_000);
+
+test("a literal name matching a public label has distinct links and titles and leaves no trace after withdrawal", () => {
+	const { dist, build } = createAstroSite();
+	const network = { ...organization, name: "Red Ficticia", country: "Chile" };
+	const data = registrySchema.parse({
+		organizations: [
+			{ ...network, id: "red-a" },
+			{ ...network, id: "red-b", country: "Uruguay" },
+			{ ...network, id: "red-c", name: "Red Ficticia (Chile)" },
+		],
+		sources,
+		incidents: [
+			{ id: "shared-ab", organizationIds: ["red-a", "red-b"] },
+			{ id: "shared-ac", organizationIds: ["red-a", "red-c"] },
+			{ id: "solo-c", organizationIds: ["red-c"] },
+		].map((item) => ({ ...incident, publicCopy, ...item })),
+	});
+	data.incidents = data.incidents.map((item) =>
+		syntheticAuthorization(item, data),
+	);
+	build(data);
+
+	const a = ["red-a", "Red Ficticia (Chile) (red-a)"];
+	const b = ["red-b", "Red Ficticia (Uruguay)"];
+	const c = ["red-c", "Red Ficticia (Chile) (red-c)"];
+	expect(organizationLinks(dist, "organizaciones")).toEqual([a, b, c]);
+	expect(organizationLinks(dist, "brechas/shared-ab")).toEqual([a, b]);
+	expect(organizationLinks(dist, "brechas/shared-ac")).toEqual([a, c]);
+	expect(organizationLinks(dist, "brechas/solo-c")).toEqual([c]);
+	for (const [id, label] of [a, b, c]) {
+		expect(page(dist, `organizaciones/${id}`).html).toContain(
+			`<title>${label} | brechas.cl</title>`,
+		);
+	}
+
+	for (const item of data.incidents.slice(1)) {
+		assert(item.publicationDecision?.decision === "authorized");
+		item.publicationDecision = {
+			decision: "withdrawn",
+			withdrawnBy: "synthetic-publisher",
+			withdrawnOn: "2026-01-23",
+			rationale: "Synthetic withdrawal.",
+			revision: item.publicationDecision.revision,
+		};
+	}
+	build(data);
+	expect(organizationLinks(dist, "organizaciones")).toEqual([
+		["red-a", "Red Ficticia (Chile)"],
+		b,
+	]);
+	const pages = () =>
+		readdirSync(dist, { recursive: true, encoding: "utf8" })
+			.sort()
+			.filter((file) => file.endsWith(".html"))
+			.map((file) => [file, readFileSync(join(dist, file), "utf8")]);
+	const afterWithdrawal = pages();
+	build({
+		...data,
+		organizations: data.organizations.slice(0, 2),
+		incidents: [data.incidents[0]],
+	});
+	expect(afterWithdrawal).toEqual(pages());
 }, 60_000);
 
 test("only public namesakes require a qualifier, using sector and then public slug to break ties", () => {

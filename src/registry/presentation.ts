@@ -19,7 +19,7 @@ export function labelOrganizations(
 ) {
 	const key = (text: string) => text.normalize().replace(/\s+/g, " ");
 	const byName = Map.groupBy(organizations, ({ name }) => key(name));
-	return organizations.map((organization) => {
+	const directory = organizations.map((organization) => {
 		const { name } = organization;
 		let matches = byName.get(key(name)) ?? [];
 		const qualifier: string[] = [];
@@ -34,6 +34,19 @@ export function labelOrganizations(
 			: name;
 		return { ...organization, displayName };
 	});
+
+	// A qualified label can itself be another public organization's literal name.
+	const byLabel = Map.groupBy(directory, ({ displayName }) => key(displayName));
+	for (const matches of byLabel.values()) {
+		if (matches.length < 2) continue;
+		for (const item of matches) {
+			// Unique slugs distinguish new labels; keep existing labels reserved.
+			do {
+				item.displayName += ` (${item.id})`;
+			} while (byLabel.has(key(item.displayName)));
+		}
+	}
+	return directory;
 }
 
 export const categoryLabels = {

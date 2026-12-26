@@ -1,0 +1,43 @@
+---
+interface Props {
+  links: readonly { href: string; label: string }[];
+  active?: string;
+}
+
+const { links, active } = Astro.props;
+---
+
+<nav aria-label="Principal">
+  {links.map(({ href, label }) => (
+    <a href={href} aria-current={href === active ? "page" : undefined}>
+      {label}
+    </a>
+  ))}
+</nav>
+
+<style>
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--space-5);
+  }
+
+  a {
+    display: flex;
+    align-items: center;
+    min-block-size: var(--control-height);
+    font-size: var(--text-small);
+    font-weight: 600;
+    text-decoration: none;
+    border-block-end: 3px solid transparent;
+  }
+
+  a[aria-current] {
+    color: var(--foreground);
+    border-color: var(--accent);
+  }
+
+  a:hover {
+    text-decoration: underline;
+  }
+</style>

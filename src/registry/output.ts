@@ -74,13 +74,17 @@ function markers(snapshot: unknown) {
 	return values;
 }
 
+function incidentPath(path: string) {
+	return new RegExp(`/${path}(?:/|(?:\\.html)?(?=["'?#<>\\s]|$))`);
+}
+
 function contains(text: string, marker: string, incidentId: boolean) {
 	// Avoid matching ordinary counts and words like 'request' in code and prose.
 	if (simple.test(marker)) {
 		// An incident can also be a final path segment, index key or TSV cell.
 		if (
 			incidentId &&
-			(new RegExp(`/${marker}(?:\\.html)?(?=["'?#<>\\s]|$)`).test(text) ||
+			(incidentPath(marker).test(text) ||
 				text.includes(`"${marker}"`) ||
 				new RegExp(`(?:^|\\t)${marker}\\t|\\t${marker}$`, "m").test(text))
 		)
@@ -127,7 +131,8 @@ function mentionsName(text: string, name: string) {
 		},
 	);
 	if (inData) return true;
-	const copy = /<meta\b[^>]*?\scontent=(["'])(.*?)\1|<\/?[a-z][^>]*>([^<]+)/gis;
+	const copy =
+		/<meta\b[^>]*?\scontent\s*=\s*(["'])(.*?)\1|(?:<\/?[a-z][^>]*>|<!--.*?-->)([^<]*)/gis;
 	for (const [, , content, visible] of html.matchAll(copy)) {
 		if (word.test(content ?? visible)) return true;
 	}
@@ -191,6 +196,9 @@ function inspect(registry: Registry, dist: string) {
 	// A public organization can share the ID, but never authorizes the incident route.
 	const omittedIds = new Set(registry.incidents.map(({ id }) => id));
 	for (const { id } of projected.incidents) omittedIds.delete(id);
+	const omittedRoutes = Array.from(omittedIds, (id) =>
+		incidentPath(`brechas/${id}`),
+	);
 	const singleWordNames = new Set(
 		registry.organizations
 			.map(({ name }) => name)
@@ -201,10 +209,8 @@ function inspect(registry: Registry, dist: string) {
 		if (internalField.test(text) || internalKey.test(text)) {
 			throw new Error("Unsafe static output");
 		}
-		for (const id of omittedIds) {
-			if (text.includes(`/brechas/${id}/`))
-				throw new Error("Unsafe static output");
-		}
+		if (omittedRoutes.some((route) => route.test(text)))
+			throw new Error("Unsafe static output");
 		for (const [marker, overlaps] of omitted) {
 			if (!text.includes(marker)) continue;
 			// Keep JSON strings valid while masking complete occurrences for this marker.

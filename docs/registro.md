@@ -8,6 +8,8 @@ Revisa la [carta fundacional](fundamentos.md) y la [metodología](metodologia.md
 
 Antes de incorporar cualquier antecedente a Git, el equipo editorial debe comprobar las fuentes y revisar si alguien podría identificar a una persona al combinar los datos. Solo se pueden incorporar antecedentes aptos para difusión pública. Esto incluye los motivos de las decisiones: deja las notas de trabajo y las consultas privadas fuera del repositorio. El estado de la ficha no oculta su contenido en Git ni en la caché de compilación.
 
+Revisa también los nombres de archivo, los enlaces completos y los archivos que se copiarán desde `public/`. Hazlo antes de `git add`. Borrar el contenido en otro commit o retirar la autorización no lo elimina del historial público.
+
 ## Cómo completar el registro
 
 Las tres colecciones están en [src/content/registry.json](../src/content/registry.json). Actualízalas juntas. Cada entrada lleva un `id` estable y único dentro de su colección. Usa letras minúsculas sin tildes, números y guiones entre palabras. El `id` de la ficha también sirve para su dirección web.
@@ -16,7 +18,7 @@ Guarda el archivo en UTF-8 sin marca de orden de bytes (BOM). Usa JSON estricto,
 
 1. **Organizaciones (`organizations`).** Reutiliza el `id` si la organización ya figura en el registro. Si falta, agrega su nombre (`name`), sector (`sector`), carácter público o privado (`ownership`) y país (`country`).
 2. **Fuentes (`sources`).** Asigna un solo `id` y un solo tipo (`kind`) a cada documento, aunque lo cites en varias fichas. Registra el título (`title`), el emisor (`publisher`), la fecha de publicación (`publishedOn`, en formato `AAAA-MM-DD`) y el enlace público (`url`). Comprueba que abra sin iniciar sesión. Revisa la dirección completa, incluidos la ruta, los parámetros y el fragmento. Descarta enlaces con datos personales, seguimiento, credenciales o firmas temporales. No inventes fechas ni dupliques una fuente por citar otra página del documento.
-   - Registra `documentVersion` como entero positivo, sin decimales ni exponentes. Parte en `1` y auméntalo cuando el emisor cambie el documento, aunque conserve el enlace, el título y la fecha. No reutilices un número anterior. Comprueba el contenido público de la fuente: el registro no descarga documentos ni detecta cambios en sitios externos. No guardes copias privadas.
+   - Registra `documentVersion` como entero positivo, sin decimales ni exponentes. Parte en `1` y auméntalo cuando el emisor cambie el documento, aunque conserve el enlace, el título y la fecha. No reutilices un número anterior. El registro rechaza versiones distintas del mismo documento, aunque los enlaces apunten a páginas diferentes. Comprueba el contenido público de la fuente: el registro no descarga documentos ni detecta cambios en sitios externos. No guardes copias privadas.
 3. **Ficha (`incidents`).** Incluye el resumen público en `summary` y los identificadores de las organizaciones en `organizationIds`, sin repetirlos. Parte con `"editorialReview": { "decision": "pending" }`. Puedes omitir `privacyReview` y `publicationDecision` mientras estén pendientes.
 
 ### Qué respalda cada fuente
@@ -26,6 +28,8 @@ En `evidence`, vincula cada afirmación con el `id` del documento en `sourceId`.
 Una fuente original (`original`) solo acredita lo que documenta de primera mano. Una fuente secundaria (`secondary`) no la reemplaza. Una solicitud de antecedentes (`information_request`) solo acredita que se pidió información.
 
 Cada cifra (`figures`), categoría de datos (`risk.dataCategories`), evaluación del daño (`risk.harm`) y observación de exposición (`risk.exposure`) debe citar una fuente original mediante `sourceId`. Justifica por separado el daño y la exposición para el mismo escenario según la metodología. Consulta los [esquemas](../src/domain/schemas/) para ver los campos y valores admitidos.
+
+Si una observación corresponde a otro escenario del incidente, consérvala en `risk.exposure` y márcala con `otherScenario: true`. Explica en `rationale` a qué grupo o datos se refiere, sin identificar a las personas.
 
 Distingue personas de registros, estimaciones de cifras confirmadas y el alcance nacional del mundial. Escribe cada cantidad (`value`) como un entero no negativo, sin decimales ni exponentes, para evitar redondeos al leer el archivo. Omite las cantidades desconocidas.
 
@@ -98,3 +102,15 @@ Ejecuta `pnpm format`, `pnpm check`, `pnpm test:coverage` y `pnpm build`. La com
 Si el error indica que se esperaba un entero, revisa la cantidad o la versión del documento en la línea y la columna indicadas. Para otros errores de validación, una ruta como `registry.incidents[0].evidence[1].sourceId` señala la segunda referencia de la primera ficha. Corrige el campo en el archivo local y vuelve a compilar. Si hay un error de lectura o de sintaxis, revisa la codificación y el formato del archivo JSON localmente. No compartas su contenido para diagnosticar el error.
 
 La verificación y el nivel de riesgo son evaluaciones distintas. Ninguna reemplaza la revisión de privacidad ni la autorización independiente para publicar esa versión de la ficha.
+
+### Qué comprueba la compilación
+
+Usa `pnpm build` tanto en tu equipo como en la integración continua. Después de que Astro genera el sitio, el comando recorre `dist/` completo. Revisa los nombres de archivos y directorios y lee cada archivo como texto UTF-8, sin filtrar por extensión. Esto incluye HTML y metadatos, datos, índices de búsqueda, scripts y archivos copiados desde `public/`. Ejecutar `astro build` directamente omite este control.
+
+El control compara el registro validado con la [misma selección pública que usa el sitio](architecture/decisions/0004-publication.md). Busca campos internos, identificadores, enlaces y textos que quedaron fuera de la selección. Una ficha autorizada puede compartir una fuente, una organización o un texto con otra que se omitió. Por eso, los valores presentes en la selección pública no bastan para señalar una filtración.
+
+Si el comando falla, **no publiques `dist/`**. Astro puede haber dejado archivos en el disco. Para evitar que se divulguen rutas o contenido, el comando oculta los mensajes de Astro. Si aparece `Unsafe static output`, revisa localmente los archivos generados y comprueba que la carpeta exista, tenga archivos y no contenga enlaces simbólicos. Corrige el origen del problema y vuelve a compilar. Para reproducir errores, usa datos sintéticos en una copia temporal.
+
+La búsqueda reconoce coincidencias textuales y algunos escapes de HTML y JSON. Para evitar confundir palabras comunes con identificadores, busca las palabras sueltas solo en ciertos contextos, como rutas y valores entre comillas. Puede haber coincidencias fortuitas. Tampoco detecta por sí sola cifras o fechas aisladas, textos recortados, archivos comprimidos, imágenes ni material ausente del registro actual. No consulta los sitios enlazados ni evalúa el riesgo de identificar a alguien.
+
+Al revisar el código, comprueba que las rutas, los metadatos, las páginas y los índices usen solo `getPublicRegistry()` durante la compilación. Revisa también los archivos que se copian sin pasar por esa función. Contrasta la salida con las autorizaciones vigentes, incluidas las fichas corregidas o retiradas. Antes de agregar campos o cambiar el formato de un índice, actualiza el control y prueba en una copia temporal que detecte una inclusión indebida.

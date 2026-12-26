@@ -45,7 +45,7 @@ Si ninguna condición tiene sustento, la exposición se desconoce. Si las fuente
 
 Si hay varios escenarios, un editor evalúa cada uno por separado y registra el que da el nivel más alto sustentado. No combinamos la gravedad para un grupo con la exposición de otro. En `dataCategories` registramos solo las categorías del escenario elegido. Si solo conocemos las de otro grupo, dejamos la lista vacía y el riesgo indeterminado. También lo dejamos indeterminado si una duda pendiente puede cambiar el nivel y no podemos resolverla. Reevaluamos cuando cambian los antecedentes.
 
-Conservamos también la evidencia de exposición de otros escenarios del incidente. El editor marca esas observaciones con `otherScenario: true` y explica a qué grupo o datos se refieren, sin identificar a las personas. Si la exposición está confirmada, cuenta al contrastar una negación de la brecha. No la usamos para calcular el nivel del escenario elegido.
+Conservamos también la evidencia de exposición de otros escenarios del incidente. El editor indica a qué escenario corresponde cada observación y explica a qué grupo o datos se refiere, sin identificar a las personas. Si la exposición está confirmada, cuenta al contrastar una negación de la brecha. No la usamos para calcular el nivel del escenario elegido.
 
 Si el escenario elegido da riesgo bajo y hay otro con exposición posible o confirmada, el riesgo queda **indeterminado** hasta revisar la selección: incluso con daño limitado, ese otro escenario daría al menos riesgo medio. Para comparar los demás niveles hay que conocer la gravedad del daño en cada escenario. Esa evaluación le corresponde al editor.
 
@@ -77,9 +77,9 @@ Para reconocer nombres de parámetros de seguimiento, anclas simples y referenci
 
 Así, citar otra página de un oficio no lo convierte en evidencia original. La comparación no resuelve redirecciones, copias ni versiones. Una aplicación incluso podría usar un ancla simple para seleccionar otro documento. Un editor debe cotejar el contenido, resolver las dudas de identidad y precisar qué hecho respalda o contradice cada fuente.
 
-**Privacidad de los enlaces.** Antes de incorporar una fuente al repositorio, un editor debe obtener un enlace público sin identificadores de seguimiento. La comparación de direcciones no limpia la cita. Rechazamos credenciales en la dirección y nombres habituales de parámetros de autenticación, sesión o firma temporal, como `access_token`, `sig` y `X-Amz-Signature`.
+**Privacidad de los enlaces.** Antes de incorporar una fuente al repositorio, un editor debe obtener un enlace público sin identificadores de seguimiento. La comparación de direcciones no limpia la cita. Rechazamos credenciales en la dirección y nombres habituales de parámetros de autenticación, sesión o firma temporal, como `access_token`, `X-Access-Token`, `oauth_token_secret`, `sig` y `X-Amz-Signature`.
 
-Revisamos la consulta, los parámetros de ruta como `;jsessionid=…` y los del fragmento, incluidas rutas como `#/documentos/2?…`. Para este control consideramos tanto `&` como `;` separadores de parámetros. Decodificamos los nombres una vez y no distinguimos mayúsculas de minúsculas. Este filtro no reconoce todos los formatos ni identifica datos personales en rutas o valores. Antes de publicar, un editor debe inspeccionar el enlace completo y descartar cualquier dirección privada, sensible o de acceso temporal.
+Revisamos la consulta, los parámetros de ruta como `;jsessionid=…` y los del fragmento, incluidas rutas como `#/documentos/2?…`. Para este control consideramos tanto `&` como `;` separadores de parámetros. Decodificamos los nombres una vez y no distinguimos mayúsculas de minúsculas. Este filtro no reconoce todos los formatos ni identifica datos personales en rutas o valores. Antes de guardar el enlace en Git, un editor debe inspeccionar la dirección completa y descartar cualquier enlace privado, sensible o de acceso temporal.
 
 Para las categorías de datos, las cifras y cada eje de riesgo citamos fuentes originales.
 

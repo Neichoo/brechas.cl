@@ -161,7 +161,7 @@ test("the loader checks for reserved imports after normalizing text", () => {
 	);
 });
 
-function build(input: string, probe?: "editorial" | "public") {
+function project(probe?: "editorial" | "public") {
 	const root = temporaryRoot();
 	for (const path of [
 		"astro.config.mjs",
@@ -204,10 +204,12 @@ function build(input: string, probe?: "editorial" | "public") {
 		);
 		writeFileSync(join(root, "tests/fixtures/registry.json"), "fixture-loaded");
 	}
-	return runBuild(root, input);
+	return root;
 }
 
-function runBuild(root: string, input: string) {
+// Keep testing the collection loader independently of the production command.
+function build(input: string, probe?: "editorial") {
+	const root = project(probe);
 	writeFileSync(join(root, "src/content/registry.json"), input);
 	const result = spawnSync(
 		process.execPath,
@@ -225,6 +227,45 @@ function runBuild(root: string, input: string) {
 		dist: join(root, "dist"),
 	};
 }
+
+function productionBuild(root: string, input: string) {
+	writeFileSync(join(root, "src/content/registry.json"), input);
+	const result = spawnSync("pnpm", ["build"], {
+		cwd: root,
+		encoding: "utf8",
+		shell: process.platform === "win32",
+	});
+	if (result.error) throw result.error;
+	return { status: result.status, log: result.stdout + result.stderr };
+}
+
+test("the production command reports the source field without the rejected URL", () => {
+	const result = productionBuild(
+		project(),
+		JSON.stringify({
+			...empty,
+			sources: [
+				{ ...original, url: `${original.url}#/read?%58-Access-Token=marker` },
+			],
+		}),
+	);
+	expect(result.status).toBe(1);
+	expect(result.log.includes("registry.sources[0].url")).toBe(true);
+	expect(/marker|synthetic|Access-Token|Error:/.test(result.log)).toBe(false);
+});
+
+test("the production command rejects a copied asset without disclosing its path or contents", () => {
+	const root = project();
+	mkdirSync(join(root, "public", "nested"), { recursive: true });
+	writeFileSync(
+		join(root, "public", "nested", "private-marker.js"),
+		`const entry = "${incident.id}";`,
+	);
+	const result = productionBuild(root, pendingJSON);
+	expect(result.status).toBe(1);
+	expect(result.log.includes("Unsafe static output")).toBe(true);
+	expect(/marker|synthetic|notice|\.js:|Error:/.test(result.log)).toBe(false);
+}, 30_000);
 
 test.each([
 	{
@@ -410,8 +451,7 @@ function expectAbsent(dist: string, markers: string[]) {
 		const path = join(file.parentPath, file.name);
 		const content = file.isFile() ? readFileSync(path, "utf8") : "";
 		for (const marker of markers) {
-			expect(path).not.toContain(marker);
-			expect(content).not.toContain(marker);
+			expect(path.includes(marker) || content.includes(marker)).toBe(false);
 		}
 	}
 }
@@ -477,11 +517,13 @@ test("public paths and files include only eligible material and disappear on wit
 		{ ...pending, editorialReview: { decision: "pending" } },
 		conflict,
 	];
-	const { root, dist, status, log } = build(
+	const root = project("public");
+	const dist = join(root, "dist");
+	const { status } = productionBuild(
+		root,
 		JSON.stringify({ ...data, incidents: [current, ...blocked] }),
-		"public",
 	);
-	expect(status, log).toBe(0);
+	expect(status).toBe(0);
 	const payload = () =>
 		JSON.parse(readFileSync(join(dist, "public-probe.json"), "utf8"));
 	expect(payload()).toMatchObject({
@@ -529,11 +571,11 @@ test("public paths and files include only eligible material and disappear on wit
 			revision: current.publicationDecision.revision,
 		},
 	};
-	const rebuilt = runBuild(
+	const rebuilt = productionBuild(
 		root,
 		JSON.stringify({ ...data, incidents: [withdrawn, ...blocked] }),
 	);
-	expect(rebuilt.status, rebuilt.log).toBe(0);
+	expect(rebuilt.status).toBe(0);
 	expect(payload()).toStrictEqual(empty);
 	expectAbsent(dist, [
 		...internal,

@@ -13,6 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
+import { isDeepStrictEqual } from "node:util";
 import { assert, expect, onTestFinished, test } from "vitest";
 import { projectPublicRegistry } from "../src/domain/publication";
 import { loadRegistry } from "../src/registry/load";
@@ -37,9 +38,9 @@ test("the demo publishes five fictional cases in editorial order, with only thei
 		figures: [],
 		risk: { reasons: ["data_categories", "harm", "exposure"] },
 	});
-	expect(view.organizations).toHaveLength(4);
-	expect(view.sources).toHaveLength(6);
-	expect(JSON.stringify(view)).not.toMatch(/demo-pendiente|demo-interno/);
+	expect(view.organizations.length).toBe(4);
+	expect(view.sources.length).toBe(6);
+	expect(/demo-pendiente|demo-interno/.test(JSON.stringify(view))).toBe(false);
 });
 
 test("changing the shared report invalidates only the two decisions that depend on it", () => {
@@ -92,23 +93,15 @@ function emptySite() {
 }
 
 function expectEmptyBuild(root: string) {
-	const result = spawnSync(
-		process.execPath,
-		[resolve("node_modules/astro/bin/astro.mjs"), "build"],
-		{
-			cwd: root,
-			encoding: "utf8",
-		},
-	);
-	expect(result.status, result.stderr).toBe(0);
-	const dist = join(root, "dist");
-	expect(
-		JSON.parse(readFileSync(join(dist, "public-probe.json"), "utf8")),
-	).toEqual({
-		organizations: [],
-		incidents: [],
-		sources: [],
+	const result = spawnSync(process.execPath, ["src/registry/build-site.ts"], {
+		cwd: root,
+		stdio: "ignore",
 	});
+	expect(result.status).toBe(0);
+	const dist = join(root, "dist");
+	const empty = { organizations: [], incidents: [], sources: [] };
+	const probe = readFileSync(join(dist, "public-probe.json"), "utf8");
+	expect(isDeepStrictEqual(JSON.parse(probe), empty)).toBe(true);
 	const marker =
 		/demo-|demo\.example|Caso ficticio|Núbula Ficticia|Órbita Ficticia|Red Ficticia|Tómbola Ficticia/;
 	for (const entry of readdirSync(dist, {
@@ -116,17 +109,37 @@ function expectEmptyBuild(root: string) {
 		withFileTypes: true,
 	})) {
 		const file = join(entry.parentPath, entry.name);
-		expect(entry.name).not.toMatch(marker);
-		if (entry.isFile()) expect(readFileSync(file, "utf8")).not.toMatch(marker);
+		expect(marker.test(entry.name)).toBe(false);
+		if (entry.isFile())
+			expect(marker.test(readFileSync(file, "utf8"))).toBe(false);
 	}
 }
+
+test("the demo rejects an unpublished case in a copied asset without logging its path or contents", () => {
+	const root = emptySite();
+	mkdirSync(join(root, "public"));
+	writeFileSync(join(root, "public/rejected-marker.txt"), "demo-pendiente");
+	const result = spawnSync(
+		process.execPath,
+		["scripts/demo.ts", "--port", "0"],
+		{
+			cwd: root,
+			encoding: "utf8",
+			timeout: 30_000,
+		},
+	);
+	expect(result.status).toBe(1);
+	const log = result.stdout + result.stderr;
+	expect(log.includes("Unsafe static output")).toBe(true);
+	expect(/rejected-marker|demo-pendiente|127\.0\.0\.1/.test(log)).toBe(false);
+}, 45_000);
 
 test("the local demo serves only the public build and leaves cached ordinary builds empty", async () => {
 	const root = emptySite();
 	expectEmptyBuild(root);
 	const child = spawn(process.execPath, ["scripts/demo.ts", "--port", "0"], {
 		cwd: root,
-		stdio: ["ignore", "pipe", "inherit"],
+		stdio: ["ignore", "pipe", "ignore"],
 	});
 	onTestFinished(() => {
 		child.kill();
@@ -141,8 +154,9 @@ test("the local demo serves only the public build and leaves cached ordinary bui
 	assert(url, "The demo should announce fictional data and its loopback URL");
 	expect((await fetch(url)).status).toBe(200);
 	const response = await fetch(new URL("public-probe.json", url));
-	expect(await response.json()).toEqual(
-		projectPublicRegistry(loadRegistry(demo)),
+	const expected = Response.json(projectPublicRegistry(loadRegistry(demo)));
+	expect(isDeepStrictEqual(await response.json(), await expected.json())).toBe(
+		true,
 	);
 	for (const path of [
 		"src/content/registry.json",

@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import {
 	cpSync,
 	existsSync,
@@ -61,8 +62,13 @@ for (const name of ["astro", "jsonc-parser"]) {
 // Serve the static output only. The development server could expose source files.
 process.chdir(root);
 process.env.ASTRO_TELEMETRY_DISABLED = "1";
-const { build, preview } = await import("astro");
-await build({ logLevel: "error" });
+// Run the production registry and output checks before opening a port.
+const build = spawnSync(process.execPath, ["src/registry/build-site.ts"], {
+	stdio: "inherit",
+});
+if (build.status !== 0) process.exit(1);
+
+const { preview } = await import("astro");
 const server = await preview({
 	logLevel: "error",
 	server: { host: "127.0.0.1", port },

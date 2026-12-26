@@ -1,19 +1,22 @@
 ---
-import { formatDate } from "../registry/presentation";
-import type { PublicIncident, PublicOrganization } from "../registry/public";
+import {
+  formatDate,
+  type OrganizationPresentation,
+} from "../registry/presentation";
+import type { PublicIncident } from "../registry/public";
 import EditorialCard from "./ui/EditorialCard.astro";
 import RiskBadge from "./ui/RiskBadge.astro";
 import VerificationStatus from "./ui/VerificationStatus.astro";
 
 interface Props {
   incident: PublicIncident;
-  organizations: PublicOrganization[];
+  organizations: OrganizationPresentation[];
   heading?: "h2" | "h3";
 }
 
 const { incident, organizations, heading = "h3" } = Astro.props;
 const names = new Intl.ListFormat("es-CL").format(
-  organizations.map(({ name }) => name),
+  organizations.map(({ displayName, name }) => displayName ?? name),
 );
 ---
 

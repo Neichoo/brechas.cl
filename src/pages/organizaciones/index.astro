@@ -3,11 +3,12 @@ import Facts from "../../components/organization/Facts.astro";
 import EditorialList from "../../components/ui/EditorialList.astro";
 import EmptyState from "../../components/ui/EmptyState.astro";
 import SiteLayout from "../../layouts/SiteLayout.astro";
+import { labelOrganizations } from "../../registry/presentation";
 import { getPublicRegistry } from "../../registry/public";
 
 const { organizations } = await getPublicRegistry();
 const names = new Intl.Collator("es-CL");
-const directory = organizations.toSorted((a, b) =>
+const directory = labelOrganizations(organizations).toSorted((a, b) =>
   names.compare(a.name, b.name),
 );
 const description =
@@ -28,7 +29,7 @@ const coverage =
           <li>
             <h2>
               <a href={`/organizaciones/${organization.id}/`}>
-                {organization.name}
+                {organization.displayName}
               </a>
             </h2>
             <Facts {organization} />

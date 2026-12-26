@@ -42,7 +42,7 @@ const number = new Intl.NumberFormat("es-CL");
     <ul role="list">
       {Array.from(categories, ([category, evidence]) => (
         <EvidenceRow {sources} {evidence}>
-          {categoryLabels[category]}
+          <data value={category}>{categoryLabels[category]}</data>
         </EvidenceRow>
       ))}
     </ul>

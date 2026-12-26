@@ -1,8 +1,12 @@
 import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { visit as visitJson } from "jsonc-parser";
-import { projectPublicRegistry } from "../domain/publication.ts";
+import {
+	type PublicRegistry,
+	projectPublicRegistry,
+} from "../domain/publication.ts";
 import type { Registry } from "../domain/validation.ts";
+import { categoryLabels } from "./presentation.ts";
 
 const internalField =
 	/\b(?:editorialReview|privacyReview|publicationDecision|publicCopy|documentVersion|reviewedOn|factsChecked|publicSourcesChecked|combinationRisk|authorizedBy|authorizedOn|withdrawnBy|withdrawnOn|otherScenario|unresolvedConflict|riskExplanation)\b/;
@@ -32,6 +36,22 @@ const fields = new Set([
 	"revision",
 ]);
 const simple = /^(?:\p{L}+|\d+)$/u;
+const categories = new Map<string, string>(
+	Object.entries(categoryLabels).map(([key, label]) => [label, key]),
+);
+
+// Only the fixed label paired with its category key is interface text.
+function maskCategory(text: string, marker: string) {
+	const key = categories.get(marker);
+	if (!key) return text;
+	return text.replace(
+		/(<(data|option)\b[^>]*\svalue="([a-z]+)"[^>]*>)([^<]+)<\/\2>/g,
+		(match, open, tag, value, label) =>
+			value === key && label.trim() === marker
+				? `${open}\uFFFC</${tag}>`
+				: match,
+	);
+}
 
 function markers(snapshot: unknown) {
 	const values = new Set<string>();
@@ -43,11 +63,19 @@ function markers(snapshot: unknown) {
 		} else if (Array.isArray(value)) {
 			for (const item of value) visit(item, key);
 		} else if (value && typeof value === "object") {
-			for (const [field, item] of Object.entries(value)) visit(item, field);
+			for (const [field, item] of Object.entries(value)) {
+				// A territory neither identifies nor authorizes an organization.
+				if (key === "scope" && field === "name") continue;
+				visit(item, field);
+			}
 		}
 	}
 	visit(snapshot, "");
 	return values;
+}
+
+function incidentPath(path: string) {
+	return new RegExp(`/${path}(?:/|(?:\\.html)?(?=["'?#<>\\s]|$))`);
 }
 
 function contains(text: string, marker: string, incidentId: boolean) {
@@ -56,7 +84,7 @@ function contains(text: string, marker: string, incidentId: boolean) {
 		// An incident can also be a final path segment, index key or TSV cell.
 		if (
 			incidentId &&
-			(new RegExp(`/${marker}(?:\\.html)?(?=["'?#<>\\s]|$)`).test(text) ||
+			(incidentPath(marker).test(text) ||
 				text.includes(`"${marker}"`) ||
 				new RegExp(`(?:^|\\t)${marker}\\t|\\t${marker}$`, "m").test(text))
 		)
@@ -96,14 +124,15 @@ function mentionsName(text: string, name: string) {
 		(_, tag, attributes, body) => {
 			if (
 				tag.toLowerCase() === "script" &&
-				/\stype\s*=\s*(["'])application\/ld\+json\1/i.test(attributes)
+				/\stype\s*=\s*(["']?)application\/ld\+json\1(?=\s|$)/i.test(attributes)
 			)
 				checkValues(body);
 			return "";
 		},
 	);
 	if (inData) return true;
-	const copy = /<meta\b[^>]*?\scontent=(["'])(.*?)\1|<\/?[a-z][^>]*>([^<]+)/gi;
+	const copy =
+		/<meta\b[^>]*?\scontent\s*=\s*(["'])(.*?)\1|(?:<\/?[a-z][^>]*>|<!--.*?-->)([^<]*)/gis;
 	for (const [, , content, visible] of html.matchAll(copy)) {
 		if (word.test(content ?? visible)) return true;
 	}
@@ -115,8 +144,7 @@ function serialized(value: string) {
 	return JSON.stringify(value).slice(1, -1);
 }
 
-function omittedMarkers(registry: Registry) {
-	const projected = projectPublicRegistry(registry);
+function omittedMarkers(registry: Registry, projected: PublicRegistry) {
 	const omitted = new Map<string, Set<string>>();
 	const published = markers(projected);
 	for (const value of markers(registry)) {
@@ -134,10 +162,11 @@ function omittedMarkers(registry: Registry) {
 			matches.add(value);
 			const escaped = value.replaceAll("&", "&amp;");
 			matches.add(escaped);
-			// The raw pass sees Astro's escaped text and attributes before decoding.
+			// Astro leaves apostrophes literal in double-quoted attributes.
+			const attribute = escaped.replaceAll('"', "&quot;");
+			matches.add(attribute);
 			matches.add(
-				escaped
-					.replaceAll('"', "&quot;")
+				attribute
 					.replaceAll("'", "&#39;")
 					.replaceAll("<", "&lt;")
 					.replaceAll(">", "&gt;"),
@@ -163,25 +192,33 @@ function omittedMarkers(registry: Registry) {
 }
 
 function inspect(registry: Registry, dist: string) {
-	const incidentIds = new Set(registry.incidents.map(({ id }) => id));
+	const projected = projectPublicRegistry(registry);
+	// A public organization can share the ID, but never authorizes the incident route.
+	const omittedIds = new Set(registry.incidents.map(({ id }) => id));
+	for (const { id } of projected.incidents) omittedIds.delete(id);
+	const omittedRoutes = Array.from(omittedIds, (id) =>
+		incidentPath(`brechas/${id}`),
+	);
 	const singleWordNames = new Set(
 		registry.organizations
 			.map(({ name }) => name)
 			.filter((name) => /^\p{L}+$/u.test(name)),
 	);
-	const omitted = omittedMarkers(registry);
+	const omitted = omittedMarkers(registry, projected);
 	function check(text: string) {
 		if (internalField.test(text) || internalKey.test(text)) {
 			throw new Error("Unsafe static output");
 		}
+		if (omittedRoutes.some((route) => route.test(text)))
+			throw new Error("Unsafe static output");
 		for (const [marker, overlaps] of omitted) {
 			if (!text.includes(marker)) continue;
 			// Keep JSON strings valid while masking complete occurrences for this marker.
-			let candidate = text;
+			let candidate = maskCategory(text, marker);
 			for (const complete of overlaps)
 				candidate = candidate.replaceAll(complete, "\uFFFC");
 			if (
-				contains(candidate, marker, incidentIds.has(marker)) ||
+				contains(candidate, marker, omittedIds.has(marker)) ||
 				(singleWordNames.has(marker) && mentionsName(candidate, marker))
 			)
 				throw new Error("Unsafe static output");
@@ -190,6 +227,8 @@ function inspect(registry: Registry, dist: string) {
 	let files = 0;
 	function scan(directory: string) {
 		for (const file of readdirSync(directory, { withFileTypes: true })) {
+			if (directory === join(dist, "brechas") && omittedIds.has(file.name))
+				throw new Error("Unsafe static output");
 			check(file.name);
 			const path = join(directory, file.name);
 			if (file.isDirectory()) scan(path);

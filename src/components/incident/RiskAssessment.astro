@@ -1,13 +1,15 @@
 ---
-import type { PublicRisk } from "../../registry/public";
+import type { PublicRisk, PublicSource } from "../../registry/public";
 import Link from "../ui/Link.astro";
 import RiskBadge from "../ui/RiskBadge.astro";
+import SourceLinks from "./SourceLinks.astro";
 
 interface Props {
   risk: PublicRisk;
+  sources: PublicSource[];
 }
 
-const { risk } = Astro.props;
+const { risk, sources } = Astro.props;
 const severity = {
   limited: "Limitada",
   substantial: "Considerable",
@@ -49,11 +51,17 @@ const missing = {
       <dl>
         <div>
           <dt>Gravedad del daño previsible</dt>
-          <dd>{severity[risk.severity]}</dd>
+          <dd>
+            <strong>{severity[risk.severity]}</strong>
+            <SourceLinks {sources} sourceIds={[risk.harmSourceId]} />
+          </dd>
         </div>
         <div>
           <dt>Exposición</dt>
-          <dd>{exposure[risk.exposure]}</dd>
+          <dd>
+            <strong>{exposure[risk.exposure]}</strong>
+            <SourceLinks {sources} sourceIds={risk.exposureSourceIds} />
+          </dd>
         </div>
       </dl>
     </>
@@ -79,18 +87,22 @@ const missing = {
     border-block-end: 1px solid var(--border);
   }
 
-  dl div {
+  dl div,
+  dd {
     display: flex;
     flex-wrap: wrap;
+    align-items: baseline;
     justify-content: space-between;
     gap: var(--space-1) var(--space-3);
+  }
+
+  dl div {
     padding-block: var(--space-2);
     border-block-start: 1px solid var(--border);
   }
 
   dd {
     margin: 0;
-    font-weight: bold;
   }
 
   .note {

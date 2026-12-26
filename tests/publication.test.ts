@@ -123,7 +123,9 @@ test("the public record contains only reviewed fields, attributed facts and link
 				risk: {
 					level: "medium",
 					severity: "substantial",
+					harmSourceId: "notice",
 					exposure: "possible",
+					exposureSourceIds: ["notice"],
 					explanation: publicCopy.riskExplanation,
 				},
 			},

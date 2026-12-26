@@ -48,68 +48,103 @@ jobs:
           script: |
             const issue = context.payload.issue;
             const rules = [
-              [/^\[error\]/i, 'bug'],
-              [/^\[pregunta\]/i, 'question'],
-              [/^\[mejora\]/i, 'enhancement'],
-              [/^\[tarea\]/i, 'task'],
+              [/^\[(bug|error)\]/i, 'bug'],
+              [/^\[(question|pregunta)\]/i, 'question'],
+              [/^\[(enhancement|mejora)\]/i, 'enhancement'],
+              [/^\[(task|tarea)\]/i, 'task'],
               [/\b(accesibilidad|a11y|wcag)\b/i, 'accessibility'],
               [/\b(documentación|docs|readme)\b/i, 'documentation'],
             ];
             const labels = rules
               .filter(([pattern]) => pattern.test(issue.title))
               .map(([, label]) => label)
-              .filter(label => !issue.labels.some(item => item.name === label));
+              .filter(label => !issue.labels?.some(item => item.name === label));
             if (labels.length) {
               await github.rest.issues.addLabels({ ...context.repo, issue_number: issue.number, labels });
             }
 
   pull-requests:
-    if: github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request'
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.path == '.github/workflows/ci.yml'
     permissions:
-      contents: read
       pull-requests: write
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      # Only use API metadata here. Never check out PR code or download CI artifacts.
-      - id: prs
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      # Keep rules in the default-branch workflow. Never check out a PR or download artifacts.
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
-          result-encoding: string
           script: |
             const run = context.payload.workflow_run;
-            if (!run.head_repository || !run.head_branch) return '';
+            const source = run.head_repository;
+            if (!source?.id || !source.owner?.login || !run.head_branch || !run.head_sha) return;
 
-            // workflow_run.pull_requests can be empty for forks.
+            // Fork runs can lack PR links. Never guess between PRs with different bases.
+            const links = run.pull_requests ?? [];
+            const matchesHead = head => head?.repo?.id === source.id &&
+              head.ref === run.head_branch && head.sha === run.head_sha;
+            const matchesRun = pr => pr.state === 'open' && matchesHead(pr.head) &&
+              (!links.length || links.some(link => link.number === pr.number &&
+                link.base?.ref === pr.base.ref && matchesHead(link.head)));
             const pulls = await github.paginate(github.rest.pulls.list, {
               ...context.repo,
               state: 'open',
-              head: `${run.head_repository.owner.login}:${run.head_branch}`,
+              head: `${source.owner.login}:${run.head_branch}`,
             });
-            const matches = pulls.filter(({ head }) =>
-              head.repo?.id === run.head_repository.id &&
-              head.ref === run.head_branch && head.sha === run.head_sha
-            );
+            const matches = pulls.filter(matchesRun);
+            if (matches.length !== 1 || matches[0].base.ref !== 'main') return;
+            const { number } = matches[0];
 
-            // actions/labeler reads branch names only from pull_request event payloads.
-            const rules = [
+            // Request paths only: the REST listFiles response also includes patches.
+            const paths = [];
+            let cursor = null;
+            do {
+              const { repository } = await github.graphql(`
+                query($owner: String!, $repo: String!, $number: Int!, $cursor: String) {
+                  repository(owner: $owner, name: $repo) {
+                    pullRequest(number: $number) {
+                      headRefOid
+                      files(first: 100, after: $cursor) {
+                        nodes { path }
+                        pageInfo { hasNextPage endCursor }
+                      }
+                    }
+                  }
+                }`, { ...context.repo, number, cursor });
+              const pr = repository.pullRequest;
+              if (pr?.headRefOid !== run.head_sha || !pr.files) return;
+              const files = pr.files;
+              paths.push(...files.nodes.map(file => file.path));
+              cursor = files.pageInfo.hasNextPage ? files.pageInfo.endCursor : null;
+            } while (cursor);
+
+            const branchRules = [
               [/^dependabot\//, 'dependencies'],
               [/(^|\/)(fix|bugfix|hotfix)[/-]/, 'bug'],
               [/(^|\/)(feat|feature)[/-]/, 'enhancement'],
               [/(^|[/-])(a11y|accessibility)([/-]|$)/, 'accessibility'],
             ];
-            for (const pr of matches) {
-              const labels = rules
-                .filter(([pattern]) => pattern.test(pr.head.ref))
-                .map(([, label]) => label)
-                .filter(label => !pr.labels.some(item => item.name === label));
-              if (labels.length) {
-                await github.rest.issues.addLabels({ ...context.repo, issue_number: pr.number, labels });
-              }
+            const pathRules = [
+              [/^(docs\/|[^/]*\.md$|\.github\/.*\.md$)/, 'documentation'],
+              [/^(\.github\/workflows\/|\.github\/labeler\.yml$|release-please-config\.json$|\.release-please-manifest\.json$)/, 'ci'],
+              [/^(package\.json|pnpm-lock\.yaml|\.github\/dependabot\.yml)$/, 'dependencies'],
+              [/^(tests\/|vitest\.config\.ts$|codecov\.yml$)/, 'tests'],
+            ];
+            const labels = new Set();
+            for (const [pattern, label] of branchRules) {
+              if (pattern.test(run.head_branch)) labels.add(label);
             }
-            return matches.map(pr => pr.number).join('\n');
-      - if: steps.prs.outputs.result != ''
-        uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
-        with:
-          pr-number: ${{ steps.prs.outputs.result }}
-          sync-labels: false
+            for (const [pattern, label] of pathRules) {
+              if (paths.some(path => pattern.test(path))) labels.add(label);
+            }
+            if (!labels.size) return;
+
+            // Recheck after pagination. Add, never replace, even if a maintainer just labeled the PR.
+            const { data: pr } = await github.rest.pulls.get({ ...context.repo, pull_number: number });
+            if (!matchesRun(pr) || pr.base.ref !== 'main') return;
+            for (const label of pr.labels ?? []) labels.delete(label.name);
+            if (labels.size) {
+              await github.rest.issues.addLabels({ ...context.repo, issue_number: number, labels: [...labels] });
+            }

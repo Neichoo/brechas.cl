@@ -9,7 +9,17 @@ interface Props extends Partial<ComponentProps<typeof SiteNav>> {
   description: string;
 }
 
-const { title, description, links, active } = Astro.props;
+const {
+  title,
+  description,
+  links = [
+    { href: "/brechas/", label: "Brechas" },
+    { href: "/organizaciones/", label: "Organizaciones" },
+    { href: "/metodologia/", label: "Metodología" },
+    { href: "/#proyecto", label: "Proyecto" },
+  ],
+  active = Astro.url.pathname.replace(/\/?$/, "/"),
+} = Astro.props;
 ---
 
 <!doctype html>
@@ -26,10 +36,14 @@ const { title, description, links, active } = Astro.props;
       Saltar al contenido
     </a>
     <header>
-      <a class="home" href="/">
+      <a
+        class="home"
+        href="/"
+        aria-current={active === "/" ? "page" : undefined}
+      >
         <Wordmark />
       </a>
-      {links?.length ? <SiteNav {links} {active} /> : null}
+      {links.length ? <SiteNav {links} {active} /> : null}
     </header>
     <main id="contenido" tabindex="-1">
       <slot />
@@ -51,6 +65,7 @@ const { title, description, links, active } = Astro.props;
   .skip {
     position: absolute;
     top: var(--space-2);
+    max-inline-size: calc(100% - 2 * var(--gutter));
     padding: var(--space-2) var(--space-3);
     background: var(--surface);
   }
@@ -81,6 +96,10 @@ const { title, description, links, active } = Astro.props;
     min-block-size: var(--control-height);
     color: var(--foreground);
     text-decoration: none;
+  }
+
+  .home[aria-current] {
+    border-block-end: 3px solid var(--accent);
   }
 
   main {

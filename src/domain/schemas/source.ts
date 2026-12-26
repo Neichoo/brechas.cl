@@ -4,7 +4,7 @@ import { id, text } from "./common.ts";
 const accessParameter =
 	/^(?:auth|authorization|bearer|samlresponse|password|passwd|pwd|x?apikey|authkey|secret|clientsecret|session|sessionid|jsessionid|phpsessid)$/i;
 const tokenParameter =
-	/^(?:access|refresh|id|x?auth|session|oauth|api|private)?token$/i;
+	/^(?:(?:x?access|refresh|id|x?auth|session|oauth|api|private)?token|oauthtokensecret)$/i;
 const signatureParameter =
 	/^(?:sig|signature|x(?:amz|goog)(?:signature|credential|securitytoken))$/i;
 

@@ -37,6 +37,7 @@ pnpm dev
 - `pnpm test` comprueba la portada, los esquemas y las reglas de verificación y riesgo con casos sintéticos. `pnpm test:coverage` también genera `coverage/lcov.info` para Codecov.
 - `pnpm build` genera el sitio estático en `dist/`.
 - `pnpm preview` sirve la compilación localmente.
+- `pnpm dev:demo` genera y sirve una [vista previa con datos ficticios](docs/vista-previa.md) en una carpeta temporal. A diferencia de `pnpm preview`, no usa el `dist/` del proyecto.
 
 Consulta la [decisión de arquitectura](docs/architecture/decisions/0001-static.md), la [hoja de ruta](docs/roadmap.md) y la [guía de contribución](CONTRIBUTING.md).
 

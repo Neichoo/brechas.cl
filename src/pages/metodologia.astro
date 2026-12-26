@@ -164,6 +164,12 @@ const description =
     .prose :global(thead th:first-child) {
       background: var(--muted);
     }
+
+    @container (max-width: 16em) {
+      .prose :global(th:first-child) {
+        position: static;
+      }
+    }
   }
 
   @media (min-width: 60rem) {

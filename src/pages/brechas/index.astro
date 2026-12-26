@@ -1,0 +1,63 @@
+---
+import IncidentSummary from "../../components/IncidentSummary.astro";
+import SearchControls from "../../components/search/SearchControls.astro";
+import EditorialList from "../../components/ui/EditorialList.astro";
+import EmptyState from "../../components/ui/EmptyState.astro";
+import SiteLayout from "../../layouts/SiteLayout.astro";
+import { getPublicRegistry } from "../../registry/public";
+
+const { incidents, organizations } = await getPublicRegistry();
+const sectors = [...new Set(organizations.map(({ sector }) => sector))].sort(
+  new Intl.Collator("es-CL").compare,
+);
+const categories = new Set(
+  incidents.flatMap(({ dataCategories }) =>
+    dataCategories.map(({ category }) => category),
+  ),
+);
+const description =
+  "Revisa los incidentes con impacto documentado en personas en Chile. Las fichas más recientes aparecen primero.";
+---
+
+<SiteLayout title="Brechas de seguridad" {description}>
+  <p class="kicker">Registro</p>
+  <h1>Brechas de seguridad</h1>
+  {incidents.length ? (
+    <>
+      <p class="lead">{description}</p>
+      <SearchControls {sectors} {categories} count={incidents.length} />
+      <div id="results">
+        <EditorialList>
+          {incidents.map((incident) => {
+            const linked = organizations.filter(({ id }) =>
+              incident.organizationIds.includes(id),
+            );
+            return (
+              <li
+                data-sectors={linked
+                  .map(({ sector }) => sectors.indexOf(sector))
+                  .join(" ")}
+                data-categories={incident.dataCategories
+                  .map(({ category }) => category)
+                  .join(" ")}
+              >
+                <IncidentSummary
+                  {incident}
+                  organizations={linked}
+                  heading="h2"
+                />
+              </li>
+            );
+          })}
+        </EditorialList>
+      </div>
+    </>
+  ) : (
+    <EmptyState title="Aún no hay fichas de incidentes publicadas.">
+      <p>
+        Que el registro esté vacío no significa que no hayan ocurrido
+        incidentes.
+      </p>
+    </EmptyState>
+  )}
+</SiteLayout>

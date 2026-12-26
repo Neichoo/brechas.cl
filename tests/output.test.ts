@@ -348,6 +348,62 @@ test.each([
 	},
 );
 
+test("an external citation with a withdrawn path does not authorize a local route", () => {
+	const path = `/brechas/${organization.id}/`;
+	const external = `https://synthetic.test${path}`;
+	const local = `https://brechas.cl${path}`;
+	const data = registrySchema.parse({
+		...registry,
+		sources: [
+			{ ...original, url: external },
+			{ ...registry.sources[1], url: local },
+		],
+		incidents: [incident.id, organization.id].map((id) => ({
+			...incident,
+			id,
+			publicCopy,
+		})),
+	});
+	const [published, withdrawn] = data.incidents.map((item) =>
+		syntheticAuthorization(item, data),
+	);
+	data.incidents = [published, withdraw(withdrawn)];
+	const dist = output();
+	const citation = `<a href="${external}">Fuente</a>`;
+	add(dist, "index.html", citation);
+	add(dist, "sources.json", JSON.stringify({ url: external }));
+	assertPublicOutput(data, dist);
+	for (const url of [path, local, `${external}extra`]) {
+		add(dist, "index.html", `${citation}<a href="${url}">Ver</a>`);
+		expect(() => assertPublicOutput(data, dist)).toThrow(
+			/^Unsafe static output$/,
+		);
+	}
+});
+
+test.each([
+	[`organizaciones/${current.id}/index.html`, "ok"],
+	[`organizaciones/${current.id}.html`, "ok"],
+	["index.html", `<a href="/organizaciones/${current.id}/">Ver</a>`],
+])(
+	"rejects an omitted profile route even when its ID remains public as an incident (case %#)",
+	(file, text) => {
+		const snapshot = registrySchema.parse({
+			...registry,
+			incidents: [current],
+			organizations: [organization, { ...organization, id: current.id }],
+		});
+		const dist = output();
+		add(dist, `brechas/${current.id}/index.html`, current.id);
+		add(dist, "index.html", `<a href="/brechas/${current.id}/">Ver</a>`);
+		assertPublicOutput(snapshot, dist);
+		add(dist, file, text);
+		expect(() => assertPublicOutput(snapshot, dist)).toThrow(
+			/^Unsafe static output$/,
+		);
+	},
+);
+
 test.each([
 	"Nublaficticia",
 	"Nublaficticia Norte",

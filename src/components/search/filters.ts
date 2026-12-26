@@ -23,7 +23,11 @@ export function queryFromHash(hash: string) {
 }
 
 function normalize(text: string) {
-	return text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+	return text
+		.toLowerCase()
+		.normalize("NFD")
+		.replace(/\p{M}/gu, "")
+		.replace(/[\t\p{Zs}]+/gu, " ");
 }
 
 export function matches({ query, sector, risk, category }: Filters) {

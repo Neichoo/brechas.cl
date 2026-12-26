@@ -61,6 +61,21 @@ test("local search matches literal text across case and accent variations", () =
 	expect(entries.filter(matches({ query: "   " }))).toEqual(entries);
 });
 
+test("search collapses horizontal spaces without joining separate fields", () => {
+	const entry = {
+		...entries[0],
+		text: "Acceso\nNúbula Digital\nDatos\t  de contacto",
+	};
+	for (const query of [
+		"Núbula Digital",
+		"Núbula   Digital",
+		"datos de contacto",
+	]) {
+		expect(matches({ query })(entry)).toBe(true);
+	}
+	expect(matches({ query: "Digital Datos" })(entry)).toBe(false);
+});
+
 test("text intersects with any linked sector, the exact risk and any listed category", () => {
 	const filters = {
 		query: "NUBULA",

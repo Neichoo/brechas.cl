@@ -204,6 +204,11 @@ const pendingName = registrySchema.parse({
 
 test.each([
 	["page.html", "<h1>Incidente de Nublaficticia</h1>"],
+	["page.html", "<p>Incidente <!-- fuente -->de Nublaficticia</p>"],
+	[
+		"page.html",
+		'<meta name="description" content = "Incidente de Nublaficticia">',
+	],
 	[
 		"page.html",
 		'<meta property="og:title" content="Incidente de Nublaficticia">',
@@ -237,7 +242,7 @@ test("does not treat partial names or code identifiers as organization mentions"
 	add(
 		dist,
 		"page.html",
-		"<h1>Nublaficticias</h1><script>let Nublaficticia = 1;</script>",
+		"<h1>Nublaficticias</h1><script>let Nublaficticia = 1;</script><style>.Nublaficticia { color: red; }</style>",
 	);
 	add(dist, "app.js", "const Nublaficticia = 2;");
 	add(dist, "index.json", '{"Nublaficticia":"Incidente de Nublaficticias"}');
@@ -301,7 +306,14 @@ test("rejects a withdrawn one-word page title with the site suffix but allows it
 test.each([
 	[`brechas/${organization.id}/index.html`, "ok"],
 	["index.html", `<a href="/brechas/${organization.id}/">Ver</a>`],
+	["index.html", `<a href="/brechas/${organization.id}">Ver</a>`],
+	["index.html", `<a href="/brechas/${organization.id}#fuentes">Ver</a>`],
 	["index.json", JSON.stringify({ url: `/brechas/${organization.id}/` })],
+	[
+		"index.json",
+		JSON.stringify({ url: `/brechas/${organization.id}?vista=1` }),
+	],
+	["index.json", JSON.stringify({ url: `/brechas/${organization.id}.html` })],
 ])(
 	"rejects a withdrawn incident route even when its ID remains public as an organization (case %#)",
 	(file, text) => {
@@ -321,7 +333,7 @@ test.each([
 		add(
 			dist,
 			`brechas/${current.id}/index.html`,
-			`<a href="/organizaciones/${organization.id}/">Ver</a>`,
+			`<a href="/organizaciones/${organization.id}/">Ver</a><a href="/brechas/${organization.id}-otra">Otra</a>`,
 		);
 		assertPublicOutput(snapshot, dist);
 		add(dist, file, text);

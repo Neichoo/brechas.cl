@@ -18,7 +18,7 @@ Guarda el archivo en UTF-8 sin marca de orden de bytes (BOM). Usa JSON estricto,
 
 1. **Organizaciones (`organizations`).** Reutiliza el `id` si la organización ya figura en el registro. Si falta, agrega su nombre (`name`), sector (`sector`), carácter público o privado (`ownership`) y país (`country`).
 2. **Fuentes (`sources`).** Asigna un solo `id` y un solo tipo (`kind`) a cada documento, aunque lo cites en varias fichas. Registra el título (`title`), el emisor (`publisher`), la fecha de publicación (`publishedOn`, en formato `AAAA-MM-DD`) y el enlace público (`url`). Comprueba que abra sin iniciar sesión. Revisa la dirección completa, incluidos la ruta, los parámetros y el fragmento. Descarta enlaces con datos personales, seguimiento, credenciales o firmas temporales. No inventes fechas ni dupliques una fuente por citar otra página del documento.
-   - Registra `documentVersion` como entero positivo, sin decimales ni exponentes. Parte en `1` y auméntalo cuando el emisor cambie el documento, aunque conserve el enlace, el título y la fecha. No reutilices un número anterior. Comprueba el contenido público de la fuente: el registro no descarga documentos ni detecta cambios en sitios externos. No guardes copias privadas.
+   - Registra `documentVersion` como entero positivo, sin decimales ni exponentes. Parte en `1` y auméntalo cuando el emisor cambie el documento, aunque conserve el enlace, el título y la fecha. No reutilices un número anterior. El registro rechaza versiones distintas del mismo documento, aunque los enlaces apunten a páginas diferentes. Comprueba el contenido público de la fuente: el registro no descarga documentos ni detecta cambios en sitios externos. No guardes copias privadas.
 3. **Ficha (`incidents`).** Incluye el resumen público en `summary` y los identificadores de las organizaciones en `organizationIds`, sin repetirlos. Parte con `"editorialReview": { "decision": "pending" }`. Puedes omitir `privacyReview` y `publicationDecision` mientras estén pendientes.
 
 ### Qué respalda cada fuente
@@ -28,6 +28,8 @@ En `evidence`, vincula cada afirmación con el `id` del documento en `sourceId`.
 Una fuente original (`original`) solo acredita lo que documenta de primera mano. Una fuente secundaria (`secondary`) no la reemplaza. Una solicitud de antecedentes (`information_request`) solo acredita que se pidió información.
 
 Cada cifra (`figures`), categoría de datos (`risk.dataCategories`), evaluación del daño (`risk.harm`) y observación de exposición (`risk.exposure`) debe citar una fuente original mediante `sourceId`. Justifica por separado el daño y la exposición para el mismo escenario según la metodología. Consulta los [esquemas](../src/domain/schemas/) para ver los campos y valores admitidos.
+
+Si una observación corresponde a otro escenario del incidente, consérvala en `risk.exposure` y márcala con `otherScenario: true`. Explica en `rationale` a qué grupo o datos se refiere, sin identificar a las personas.
 
 Distingue personas de registros, estimaciones de cifras confirmadas y el alcance nacional del mundial. Escribe cada cantidad (`value`) como un entero no negativo, sin decimales ni exponentes, para evitar redondeos al leer el archivo. Omite las cantidades desconocidas.
 

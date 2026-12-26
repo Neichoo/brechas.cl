@@ -45,7 +45,7 @@ Si ninguna condición tiene sustento, la exposición se desconoce. Si las fuente
 
 Si hay varios escenarios, un editor evalúa cada uno por separado y registra el que da el nivel más alto sustentado. No combinamos la gravedad para un grupo con la exposición de otro. En `dataCategories` registramos solo las categorías del escenario elegido. Si solo conocemos las de otro grupo, dejamos la lista vacía y el riesgo indeterminado. También lo dejamos indeterminado si una duda pendiente puede cambiar el nivel y no podemos resolverla. Reevaluamos cuando cambian los antecedentes.
 
-Conservamos también la evidencia de exposición de otros escenarios del incidente. El editor marca esas observaciones con `otherScenario: true` y explica a qué grupo o datos se refieren, sin identificar a las personas. Si la exposición está confirmada, cuenta al contrastar una negación de la brecha. No la usamos para calcular el nivel del escenario elegido.
+Conservamos también la evidencia de exposición de otros escenarios del incidente. El editor indica a qué escenario corresponde cada observación y explica a qué grupo o datos se refiere, sin identificar a las personas. Si la exposición está confirmada, cuenta al contrastar una negación de la brecha. No la usamos para calcular el nivel del escenario elegido.
 
 Si el escenario elegido da riesgo bajo y hay otro con exposición posible o confirmada, el riesgo queda **indeterminado** hasta revisar la selección: incluso con daño limitado, ese otro escenario daría al menos riesgo medio. Para comparar los demás niveles hay que conocer la gravedad del daño en cada escenario. Esa evaluación le corresponde al editor.
 

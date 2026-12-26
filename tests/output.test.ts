@@ -185,6 +185,7 @@ test.each([
 	'<meta name="publicationDecision" content="authorized">',
 	'{"revision":"other"}',
 	'{"documentVersion":1}',
+	JSON.stringify({ otherScenario: true }),
 	'{"rationale":"other"}',
 	`<p>${current.editorialReview.reviewer}</p>`,
 	current.privacyReview.rationale,

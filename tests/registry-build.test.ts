@@ -267,6 +267,31 @@ test("the production command rejects a copied asset without disclosing its path 
 	expect(/marker|synthetic|notice|\.js:|Error:/.test(result.log)).toBe(false);
 }, 30_000);
 
+test("the production command rejects a pending summary serialized by Astro define:vars", () => {
+	const root = project();
+	writeFileSync(
+		join(root, "src/pages/marker.astro"),
+		`---
+import { getEvaluatedRegistry } from "../registry/build";
+const { incidents } = await getEvaluatedRegistry();
+const summary = incidents[0].incident.summary;
+---
+<script define:vars={{ summary }}>void summary;</script>`,
+	);
+	const result = productionBuild(
+		root,
+		JSON.stringify({
+			...registry,
+			incidents: [{ ...incident, summary: 'Synthetic "estimate" < 2' }],
+		}),
+	);
+	const html = readFileSync(join(root, "dist/marker/index.html"), "utf8");
+	expect(/\\u003[cC] 2/.test(html)).toBe(true);
+	expect(result.status).toBe(1);
+	expect(result.log.includes("Unsafe static output")).toBe(true);
+	expect(/marker|estimate|synthetic|Error:/i.test(result.log)).toBe(false);
+}, 30_000);
+
 test.each([
 	{
 		issue: "duplicate IDs before indexing",
@@ -455,6 +480,67 @@ function expectAbsent(dist: string, markers: string[]) {
 		}
 	}
 }
+
+test("withdrawing and renewing one source keeps the longer public URL in warm builds", () => {
+	const root = project("public");
+	const url = `${original.url}?folio=23`;
+	const linked = `${url}7`;
+	const data = registrySchema.parse({
+		...registry,
+		sources: [
+			{ ...original, url: linked },
+			registry.sources[1],
+			{ ...original, id: "short-link", url },
+		],
+		incidents: [
+			{ ...incident, publicCopy },
+			{
+				...incident,
+				id: "791",
+				publicCopy,
+				evidence: [
+					...incident.evidence,
+					{ ...incident.evidence[0], sourceId: "short-link" },
+				],
+			},
+		],
+	});
+	const [current, initial] = data.incidents.map((item) =>
+		syntheticAuthorization(item, data),
+	);
+	function checkBuild(item: typeof incident, includeShort: boolean) {
+		const result = productionBuild(
+			root,
+			JSON.stringify({ ...data, incidents: [current, item] }),
+		);
+		expect(result.status).toBe(0);
+		const output = readFileSync(join(root, "dist/public-probe.json"), "utf8");
+		expect(output.includes(JSON.stringify(linked))).toBe(true);
+		expect(output.includes(JSON.stringify(url))).toBe(includeShort);
+	}
+	checkBuild(initial, true);
+	checkBuild(
+		{
+			...initial,
+			publicationDecision: {
+				decision: "withdrawn",
+				withdrawnBy: "synthetic-publisher",
+				withdrawnOn: "2026-01-23",
+				rationale: "Synthetic withdrawal.",
+				revision: initial.publicationDecision.revision,
+			},
+		},
+		false,
+	);
+	const renewed = syntheticAuthorization(
+		{
+			...data.incidents[1],
+			publicCopy: { ...publicCopy, publishedOn: "2026-01-26" },
+		},
+		data,
+	);
+	checkBuild(renewed, true);
+}, 60_000);
 
 test("public paths and files include only eligible material and disappear on withdrawal even with the prior build cache", () => {
 	const hidden = {

@@ -1,0 +1,164 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { assert, expect, test } from "vitest";
+import { registrySchema } from "../src/domain/validation";
+import { loadRegistry } from "../src/registry/load";
+import {
+	incident,
+	organization,
+	publicCopy,
+	sources,
+	syntheticAuthorization,
+} from "./fixtures/registry";
+import { createAstroSite } from "./helpers/astro-site";
+
+const demo = new URL("./fixtures/demo.json", import.meta.url);
+
+function page(dist: string, path: string) {
+	const html = readFileSync(join(dist, path, "index.html"), "utf8");
+	return { html, text: html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ") };
+}
+
+test("an empty registry publishes only the directory and explains the limits of coverage", () => {
+	const { dist, build } = createAstroSite();
+	build({ organizations: [], incidents: [], sources: [] });
+	expect(readdirSync(join(dist, "organizaciones"))).toEqual(["index.html"]);
+	const { html, text } = page(dist, "organizaciones");
+	expect(html).toMatch(/<h1\b[^>]*>\s*Organizaciones\s*<\/h1>/);
+	expect(text).toContain("Aún no hay fichas de organizaciones publicadas");
+	expect(text).toContain("no significa que no haya tenido incidentes");
+	expect(html).not.toMatch(/href="\/organizaciones\/[^"/]+\/"|demo-|<form\b/);
+}, 60_000);
+
+test("the directory links each published organization once in Chilean name order, including foreign entities", () => {
+	const { dist, build } = createAstroSite();
+	const fixtures = loadRegistry(demo);
+	// Ñ follows N, but this organization's ID sorts after all the demo IDs.
+	const data = registrySchema.parse({
+		organizations: [
+			...fixtures.organizations,
+			{ ...organization, name: "Ñire Ficticio" },
+		],
+		sources: [...fixtures.sources, ...sources],
+		incidents: [{ ...incident, publicCopy }, ...fixtures.incidents],
+	});
+	data.incidents[0] = syntheticAuthorization(data.incidents[0], data);
+	build(data);
+	const { html, text } = page(dist, "organizaciones");
+	expect(html.match(/href="\/organizaciones\/[^"/]+\/"/g)).toEqual([
+		'href="/organizaciones/demo-nubula/"',
+		'href="/organizaciones/synthetic-organization/"',
+		'href="/organizaciones/demo-orbita/"',
+		'href="/organizaciones/demo-red/"',
+		'href="/organizaciones/demo-tombola/"',
+	]);
+	expect(text).toContain(
+		"Órbita Ficticia Sector Tecnología Tipo de entidad Privada País de la sede Argentina",
+	);
+	expect(text).toContain(
+		"Sector Cultura Tipo de entidad Pública País de la sede Chile",
+	);
+	expect(text).toContain("no implica responsabilidad");
+	expect(text).toContain("no significa que no haya tenido incidentes");
+	expect(html).not.toMatch(
+		/demo-pendiente|Red Ficticia Pendiente|demo-interno|synthetic-privacy/,
+	);
+}, 60_000);
+
+test("each organization has a unique history by publication date, with the risk to people for each case", () => {
+	const { dist, build } = createAstroSite();
+	const data = loadRegistry(demo);
+	build(data);
+	const histories = {
+		"demo-nubula": ["demo-acceso", "demo-permisos"],
+		"demo-orbita": ["demo-acceso"],
+		"demo-red": ["demo-respaldo", "demo-envio"],
+		"demo-tombola": ["demo-pagos"],
+	};
+	expect(readdirSync(join(dist, "organizaciones")).sort()).toEqual([
+		...Object.keys(histories),
+		"index.html",
+	]);
+	for (const [slug, ids] of Object.entries(histories)) {
+		const { html, text } = page(dist, `organizaciones/${slug}`);
+		expect(html).toContain('href="/organizaciones/"');
+		expect(html.match(/href="\/brechas\/[^"/]+\/"/g)).toEqual(
+			ids.map((id) => `href="/brechas/${id}/"`),
+		);
+		expect(text).toContain("no implica responsabilidad");
+		expect(html).not.toMatch(
+			/<(script|form)\b|demo-pendiente|Red Ficticia Pendiente|demo-interno|editorialReview|privacyReview|publicationDecision|documentVersion|rationale|revision|[a-f0-9]{64}/,
+		);
+	}
+	const orbit = page(dist, "organizaciones/demo-orbita");
+	expect(orbit.html).toMatch(/<h1\b[^>]*>\s*Órbita Ficticia\s*<\/h1>/);
+	expect(orbit.text).toContain(
+		"Sector Tecnología Tipo de entidad Privada País de la sede Argentina",
+	);
+	expect(orbit.text).toContain("Núbula Ficticia y Órbita Ficticia");
+	expect(orbit.text).toContain("Ficha publicada el 10 de febrero de 2026");
+	expect(orbit.text).toContain("Riesgo alto");
+	const libraries = page(dist, "organizaciones/demo-red");
+	expect(libraries.text).toMatch(
+		/Verificado Riesgo indeterminado .*Verificado Riesgo bajo/,
+	);
+
+	// A new version of the shared report invalidates both education cases.
+	const report = data.sources.find(({ id }) => id === "demo-informe");
+	assert(report);
+	report.documentVersion++;
+	build(data);
+	expect(readdirSync(join(dist, "organizaciones")).sort()).toEqual([
+		"demo-red",
+		"demo-tombola",
+		"index.html",
+	]);
+	expect(page(dist, "organizaciones").html).not.toMatch(
+		/demo-nubula|Núbula|demo-orbita|Órbita/,
+	);
+}, 60_000);
+
+test("incidents link back to their organizations and withdrawals remove links and orphan profiles on rebuild", () => {
+	const { dist, build } = createAstroSite();
+	const data = loadRegistry(demo);
+	const pending = data.incidents.find(({ id }) => id === "demo-pendiente");
+	assert(pending);
+	pending.organizationIds.push("demo-nubula");
+	build(data);
+	for (const [id, organizations] of Object.entries({
+		"demo-acceso": ["demo-nubula", "demo-orbita"],
+		"demo-permisos": ["demo-nubula"],
+		"demo-envio": ["demo-red"],
+		"demo-respaldo": ["demo-red"],
+		"demo-pagos": ["demo-tombola"],
+	})) {
+		const { html } = page(dist, `brechas/${id}`);
+		expect(html.match(/href="\/organizaciones\/[^"/]+\/"/g)).toEqual(
+			organizations.map((slug) => `href="/organizaciones/${slug}/"`),
+		);
+	}
+	const shared = data.incidents.find(({ id }) => id === "demo-acceso");
+	assert(shared?.publicationDecision?.decision === "authorized");
+	shared.publicationDecision = {
+		decision: "withdrawn",
+		withdrawnBy: "demo-interno-publicacion",
+		withdrawnOn: "2026-02-12",
+		rationale: "Synthetic withdrawal.",
+		revision: shared.publicationDecision.revision,
+	};
+	build(data);
+	expect(readdirSync(join(dist, "organizaciones")).sort()).toEqual([
+		"demo-nubula",
+		"demo-red",
+		"demo-tombola",
+		"index.html",
+	]);
+	expect(page(dist, "organizaciones").html).not.toMatch(
+		/demo-orbita|Órbita|demo-pendiente/,
+	);
+	const { html } = page(dist, "organizaciones/demo-nubula");
+	expect(html).toContain('href="/brechas/demo-permisos/"');
+	expect(html).not.toMatch(
+		/demo-acceso|Órbita|demo-pendiente|pendiente de revisión|demo-interno|withdrawn/,
+	);
+}, 60_000);

@@ -1,0 +1,74 @@
+---
+import IncidentSummary from "../../components/IncidentSummary.astro";
+import Facts from "../../components/organization/Facts.astro";
+import EditorialList from "../../components/ui/EditorialList.astro";
+import SiteLayout from "../../layouts/SiteLayout.astro";
+import {
+  getPublicRegistry,
+  type PublicIncident,
+  type PublicOrganization,
+} from "../../registry/public";
+
+export async function getStaticPaths() {
+  const { organizations, incidents } = await getPublicRegistry();
+  const entries = incidents.map((incident) => ({
+    incident,
+    organizations: organizations.filter(({ id }) =>
+      incident.organizationIds.includes(id),
+    ),
+  }));
+  return organizations.map((organization) => ({
+    params: { slug: organization.id },
+    props: {
+      organization,
+      history: entries.filter(({ incident }) =>
+        incident.organizationIds.includes(organization.id),
+      ),
+    },
+  }));
+}
+
+interface Props {
+  organization: PublicOrganization;
+  history: { incident: PublicIncident; organizations: PublicOrganization[] }[];
+}
+
+const { organization, history } = Astro.props;
+const description = `Incidentes vinculados a ${organization.name} con impacto documentado en personas en Chile.`;
+---
+
+<SiteLayout title={organization.name} {description}>
+  <p class="kicker">
+    <a href="/organizaciones/">Directorio de organizaciones</a>
+  </p>
+  <h1>{organization.name}</h1>
+  <Facts {organization} />
+  <section>
+    <h2>Incidentes vinculados</h2>
+    <p>
+      Este historial solo incluye incidentes publicados con impacto documentado
+      en personas en Chile. Aparecer en una ficha no implica responsabilidad.
+    </p>
+    <p>El riesgo se refiere al posible daño para las personas.</p>
+    <EditorialList>
+      {history.map(({ incident, organizations }) => (
+        <li>
+          <IncidentSummary {incident} {organizations} />
+        </li>
+      ))}
+    </EditorialList>
+  </section>
+</SiteLayout>
+
+<style>
+  h1 {
+    max-inline-size: 32ch;
+    margin-block-end: var(--space-5);
+  }
+
+  section {
+    margin-block-start: var(--space-5);
+    padding-block-start: var(--space-5);
+    border-block-start: 2px solid;
+  }
+</style>

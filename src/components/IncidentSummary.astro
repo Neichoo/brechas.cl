@@ -1,0 +1,45 @@
+---
+import { formatDate } from "../registry/presentation";
+import type { PublicIncident, PublicOrganization } from "../registry/public";
+import EditorialCard from "./ui/EditorialCard.astro";
+import RiskBadge from "./ui/RiskBadge.astro";
+import VerificationStatus from "./ui/VerificationStatus.astro";
+
+interface Props {
+  incident: PublicIncident;
+  organizations: PublicOrganization[];
+  heading?: "h2" | "h3";
+}
+
+const { incident, organizations, heading = "h3" } = Astro.props;
+const names = new Intl.ListFormat("es-CL").format(
+  organizations.map(({ name }) => name),
+);
+---
+
+<EditorialCard
+  title={incident.title}
+  href={`/brechas/${incident.id}/`}
+  {heading}
+>
+  <p class="names">{names}</p>
+  <p>{incident.summary}</p>
+  <Fragment slot="meta">
+    <span>
+      Ficha publicada el{" "}
+      <time datetime={incident.publishedOn}>
+        {formatDate(incident.publishedOn)}
+      </time>
+    </span>
+    <VerificationStatus status={incident.verification} />
+    <RiskBadge level={incident.risk.level} />
+  </Fragment>
+</EditorialCard>
+
+<style>
+  .names {
+    color: var(--muted-foreground);
+    font-size: var(--text-small);
+    margin-block-end: var(--space-2);
+  }
+</style>

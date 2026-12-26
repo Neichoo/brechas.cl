@@ -1,16 +1,12 @@
-import { spawnSync } from "node:child_process";
 import {
-	cpSync,
-	mkdirSync,
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
 	rmSync,
-	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import { assert, expect, onTestFinished, test } from "vitest";
 import { projectPublicRegistry } from "../src/domain/publication";
@@ -23,6 +19,7 @@ import {
 	registry,
 	syntheticAuthorization,
 } from "./fixtures/registry";
+import { createAstroSite } from "./helpers/astro-site";
 
 const demo = new URL("./fixtures/demo.json", import.meta.url);
 const container = await AstroContainer.create();
@@ -49,6 +46,12 @@ test("the published version identifies all linked organizations and distinguishe
 		"terceros entraron sin autorización a cuentas de estudiantes",
 	);
 	expect(text).toContain("Núbula Ficticia Órbita Ficticia");
+	expect(html).toMatch(
+		/<a\b[^>]*href="\/organizaciones\/demo-nubula\/"[^>]*>\s*Núbula Ficticia\s*<\/a>/,
+	);
+	expect(html).toMatch(
+		/<a\b[^>]*href="\/organizaciones\/demo-orbita\/"[^>]*>\s*Órbita Ficticia\s*<\/a>/,
+	);
 	expect(text).toContain(
 		"Qué sigue sin aclararse La estimación mundial cuenta registros.",
 	);
@@ -170,49 +173,19 @@ test("a verified incident can lack figures and a risk level; a request proves on
 });
 
 test("only current public incidents have static detail pages, even after a cached rebuild", () => {
-	const root = mkdtempSync(join(tmpdir(), "brechas-pages-"));
-	onTestFinished(() => rmSync(root, { recursive: true, force: true }));
-	for (const path of [
-		"astro.config.mjs",
-		"package.json",
-		"tsconfig.json",
-		"docs/metodologia.md",
-		"src",
-	]) {
-		cpSync(path, join(root, path), {
-			recursive: true,
-			filter: (file) => resolve(file) !== resolve("src/content"),
-		});
-	}
-	mkdirSync(join(root, "node_modules"));
-	for (const name of ["astro", "jsonc-parser"]) {
-		symlinkSync(
-			resolve("node_modules", name),
-			join(root, "node_modules", name),
-			"junction",
-		);
-	}
-	mkdirSync(join(root, "src/content"));
-	const dist = join(root, "dist");
-	function build(input: ReturnType<typeof loadRegistry>) {
-		writeFileSync(
-			join(root, "src/content/registry.json"),
-			JSON.stringify(input),
-		);
-		const result = spawnSync(process.execPath, ["src/registry/build-site.ts"], {
-			cwd: root,
-			stdio: "ignore",
-		});
-		expect(result.status).toBe(0);
+	const { dist, build } = createAstroSite();
+	function incidentPages() {
 		return readdirSync(dist, { recursive: true, encoding: "utf8" })
 			.filter((file) => /^brechas[/\\][^/\\]+[/\\]index\.html$/.test(file))
 			.map((file) => file.split(/[/\\]/)[1])
 			.sort();
 	}
 
-	expect(build({ incidents: [], organizations: [], sources: [] })).toEqual([]);
+	build({ incidents: [], organizations: [], sources: [] });
+	expect(incidentPages()).toEqual([]);
 	const data = loadRegistry(demo);
-	const pages = build(data);
+	build(data);
+	const pages = incidentPages();
 	expect(pages).toEqual([
 		"demo-acceso",
 		"demo-envio",
@@ -241,5 +214,6 @@ test("only current public incidents have static detail pages, even after a cache
 		rationale: "Synthetic withdrawal.",
 		revision: backup.publicationDecision.revision,
 	};
-	expect(build(data)).toEqual(["demo-envio", "demo-pagos"]);
+	build(data);
+	expect(incidentPages()).toEqual(["demo-envio", "demo-pagos"]);
 }, 60_000);

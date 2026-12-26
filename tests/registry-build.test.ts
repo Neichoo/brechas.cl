@@ -555,7 +555,7 @@ test("public paths and files include only eligible material and disappear on wit
 	};
 	const data = registrySchema.parse({
 		organizations: [
-			organization,
+			{ ...organization, country: "Chile", sector: "Salud" },
 			{ ...organization, id: "omitted-organization", name: "omitted-name" },
 		],
 		sources: [
@@ -604,6 +604,11 @@ test("public paths and files include only eligible material and disappear on wit
 		conflict,
 	];
 	const root = project("public");
+	// Ordinary category labels remain on the site even after the last withdrawal.
+	writeFileSync(
+		join(root, "src/pages/categories.astro"),
+		"<p>Impacto en <strong>Chile</strong></p><p>Sector: <span>Salud</span></p>",
+	);
 	const dist = join(root, "dist");
 	const { status } = productionBuild(
 		root,

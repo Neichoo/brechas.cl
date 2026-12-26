@@ -30,12 +30,16 @@ const fields = new Set([
 	"withdrawnBy",
 	"revision",
 ]);
+const simple = /^(?:\p{L}+|\d+)$/u;
 
 function markers(snapshot: unknown) {
 	const values = new Set<string>();
 	function visit(value: unknown, key: string) {
-		if (typeof value === "string" && fields.has(key)) values.add(value);
-		else if (Array.isArray(value)) {
+		if (typeof value === "string" && fields.has(key)) {
+			// An isolated category label does not identify an organization.
+			if ((key === "country" || key === "sector") && simple.test(value)) return;
+			values.add(value);
+		} else if (Array.isArray(value)) {
 			for (const item of value) visit(item, key);
 		} else if (value && typeof value === "object") {
 			for (const [field, item] of Object.entries(value)) visit(item, field);
@@ -47,11 +51,11 @@ function markers(snapshot: unknown) {
 
 function contains(text: string, marker: string, incidentId: boolean) {
 	// Avoid matching ordinary counts and words like 'request' in code and prose.
-	if (/^(?:\p{L}+|\d+)$/u.test(marker)) {
+	if (simple.test(marker)) {
 		// An incident can also be a final path segment, index key or TSV cell.
 		if (
 			incidentId &&
-			(new RegExp(`/${marker}(?=["'?#<>\\s]|$)`).test(text) ||
+			(new RegExp(`/${marker}(?:\\.html)?(?=["'?#<>\\s]|$)`).test(text) ||
 				text.includes(`"${marker}"`) ||
 				new RegExp(`(?:^|\\t)${marker}\\t|\\t${marker}$`, "m").test(text))
 		)
@@ -70,43 +74,86 @@ function contains(text: string, marker: string, incidentId: boolean) {
 	return text.includes(marker);
 }
 
-function containsOmittedUrl(text: string, marker: string, linked: string[]) {
-	// A public link can start with an omitted URL. Exempt only that occurrence.
-	let index = text.indexOf(marker);
-	while (index !== -1) {
-		if (
-			!linked.some(
-				(url) => url.startsWith(marker) && text.startsWith(url, index),
-			)
-		)
-			return true;
-		index = text.indexOf(marker, index + marker.length);
+// Only extend single-word organization matches to rendered copy and metadata.
+function mentionsName(text: string, name: string) {
+	const word = new RegExp(
+		`(?<![\\p{L}\\p{N}_])${name}(?![\\p{L}\\p{N}_])`,
+		"u",
+	);
+	const html = text.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, "");
+	const copy = /<meta\b[^>]*?\scontent=(["'])(.*?)\1|<\/?[a-z][^>]*>([^<]+)/gi;
+	for (const [, , content, visible] of html.matchAll(copy)) {
+		if (word.test(content ?? visible)) return true;
 	}
 	return false;
 }
 
+// Serialized JSON can also be embedded in HTML and scripts.
+function serialized(value: string) {
+	return JSON.stringify(value).slice(1, -1);
+}
+
+function omittedMarkers(registry: Registry) {
+	const projected = projectPublicRegistry(registry);
+	const omitted = new Map<string, Set<string>>();
+	const published = markers(projected);
+	for (const value of markers(registry)) {
+		if (published.has(value)) continue;
+		omitted.set(value, new Set());
+		omitted.set(serialized(value), new Set());
+	}
+
+	// Only a complete public value of the same kind can explain a prefix.
+	function allowComplete(marker: string, values: string[]) {
+		const matches = omitted.get(marker);
+		if (!matches) return;
+		for (const value of values) {
+			if (!value.startsWith(marker)) continue;
+			matches.add(value);
+			matches.add(value.replaceAll("&", "&amp;"));
+			omitted.get(serialized(marker))?.add(serialized(value));
+		}
+	}
+	const publicNames = projected.organizations.map(({ name }) => name);
+	const publicTitles = [...projected.sources, ...projected.incidents].map(
+		({ title }) => title,
+	);
+	const publicUrls = projected.sources.map(({ url }) => url);
+	for (const { name } of registry.organizations)
+		allowComplete(name, publicNames);
+	for (const { url, title } of registry.sources) {
+		allowComplete(url, publicUrls);
+		allowComplete(title, publicTitles);
+	}
+	for (const { publicCopy } of registry.incidents) {
+		if (publicCopy) allowComplete(publicCopy.title, publicTitles);
+	}
+	return omitted;
+}
+
 function inspect(registry: Registry, dist: string) {
 	const incidentIds = new Set(registry.incidents.map(({ id }) => id));
-	const urls = new Set(registry.sources.map(({ url }) => url));
-	const projected = projectPublicRegistry(registry);
-	const linked = projected.sources.flatMap(({ url }) => [
-		url,
-		url.replaceAll("&", "&amp;"),
-	]);
-	const omitted = markers(registry);
-	for (const value of markers(projected)) omitted.delete(value);
-	// Serialized JSON can also be embedded in HTML and scripts.
-	for (const value of Array.from(omitted))
-		omitted.add(JSON.stringify(value).slice(1, -1));
+	const singleWordNames = new Set(
+		registry.organizations
+			.map(({ name }) => name)
+			.filter((name) => /^\p{L}+$/u.test(name)),
+	);
+	const omitted = omittedMarkers(registry);
 	function check(text: string) {
 		if (internalField.test(text) || internalKey.test(text)) {
 			throw new Error("Unsafe static output");
 		}
-		for (const marker of omitted) {
-			const match = urls.has(marker)
-				? containsOmittedUrl(text, marker, linked)
-				: contains(text, marker, incidentIds.has(marker));
-			if (match) throw new Error("Unsafe static output");
+		for (const [marker, overlaps] of omitted) {
+			if (!text.includes(marker)) continue;
+			// Mask only complete occurrences for this marker. Check the rest as usual.
+			let candidate = text;
+			for (const complete of overlaps)
+				candidate = candidate.replaceAll(complete, "\0");
+			if (
+				contains(candidate, marker, incidentIds.has(marker)) ||
+				(singleWordNames.has(marker) && mentionsName(candidate, marker))
+			)
+				throw new Error("Unsafe static output");
 		}
 	}
 	let files = 0;

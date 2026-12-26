@@ -16,6 +16,13 @@ import { assert, expect, onTestFinished, test } from "vitest";
 import { projectPublicRegistry } from "../src/domain/publication";
 import IncidentPage from "../src/pages/brechas/[slug].astro";
 import { loadRegistry } from "../src/registry/load";
+import { assertPublicOutput } from "../src/registry/output";
+import {
+	incident,
+	publicCopy,
+	registry,
+	syntheticAuthorization,
+} from "./fixtures/registry";
 
 const demo = new URL("./fixtures/demo.json", import.meta.url);
 const container = await AstroContainer.create();
@@ -47,6 +54,40 @@ test("the published version identifies all linked organizations and distinguishe
 	);
 	expect(text).toContain(
 		"Qué puedes hacer Revisa los datos de recuperación y cierra las sesiones que no reconozcas. Cambia tu contraseña y activa la verificación en dos pasos.",
+	);
+});
+
+test("the inspector accepts a quoted public page title but rejects its omitted prefix on its own", async () => {
+	const prefix = "Informe sintético";
+	const current = {
+		...incident,
+		publicCopy: { ...publicCopy, title: `${prefix} "actualizado"` },
+	};
+	const pending = {
+		...incident,
+		id: "pending-case",
+		publicCopy: { ...publicCopy, title: prefix },
+	};
+	const data = { ...registry, incidents: [current, pending] };
+	const snapshot = {
+		...data,
+		incidents: [syntheticAuthorization(current, data), pending],
+	};
+	const { incidents, organizations, sources } = projectPublicRegistry(snapshot);
+	const html = await container.renderToString(IncidentPage, {
+		props: { incident: incidents[0], organizations, sources },
+	});
+	expect(html).toMatch(
+		/<h1\b[^>]*>\s*Informe sintético &quot;actualizado&quot;\s*<\/h1>/,
+	);
+	const dist = mkdtempSync(join(tmpdir(), "brechas-title-"));
+	onTestFinished(() => rmSync(dist, { recursive: true, force: true }));
+	const path = join(dist, "index.html");
+	writeFileSync(path, html);
+	assertPublicOutput(snapshot, dist);
+	writeFileSync(path, `${html}<p>${prefix}</p>`);
+	expect(() => assertPublicOutput(snapshot, dist)).toThrow(
+		/^Unsafe static output$/,
 	);
 });
 

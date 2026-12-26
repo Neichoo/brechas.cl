@@ -153,15 +153,26 @@ const pendingName = registrySchema.parse({
 });
 
 test.each([
-	"<h1>Incidente de Nublaficticia</h1>",
-	'<meta property="og:title" content="Incidente de Nublaficticia">',
-])("rejects an omitted organization named in page copy (case %#)", (text) => {
-	const dist = output();
-	add(dist, "page.html", text);
-	expect(() => assertPublicOutput(pendingName, dist)).toThrow(
-		/^Unsafe static output$/,
-	);
-});
+	["page.html", "<h1>Incidente de Nublaficticia</h1>"],
+	[
+		"page.html",
+		'<meta property="og:title" content="Incidente de Nublaficticia">',
+	],
+	["index.json", '{"title":"Incidente de Nublaficticia"}'],
+	[
+		"page.html",
+		'<script type="application/ld+json">{"headline":"Incidente de Nublaficticia"}</script>',
+	],
+])(
+	"rejects an omitted organization named in public text (case %#)",
+	(file, text) => {
+		const dist = output();
+		add(dist, file, text);
+		expect(() => assertPublicOutput(pendingName, dist)).toThrow(
+			/^Unsafe static output$/,
+		);
+	},
+);
 
 test("does not treat partial names or code identifiers as organization mentions", () => {
 	const dist = output();
@@ -171,7 +182,56 @@ test("does not treat partial names or code identifiers as organization mentions"
 		"<h1>Nublaficticias</h1><script>let Nublaficticia = 1;</script>",
 	);
 	add(dist, "app.js", "const Nublaficticia = 2;");
+	add(dist, "index.json", '{"Nublaficticia":"Incidente de Nublaficticias"}');
 	assertPublicOutput(pendingName, dist);
+});
+
+test("rejects a withdrawn one-word page title with the site suffix but allows it in prose", () => {
+	const title = "Comunicadosintético";
+	const data = registrySchema.parse({
+		...registry,
+		incidents: [
+			{
+				...incident,
+				publicCopy: { ...publicCopy, title: `${title} actualizado` },
+			},
+			{
+				...incident,
+				id: "previous-case",
+				publicCopy: { ...publicCopy, title },
+			},
+		],
+	});
+	const [published, withdrawn] = data.incidents.map((item) =>
+		syntheticAuthorization(item, data),
+	);
+	const snapshot = registrySchema.parse({
+		...data,
+		incidents: [
+			published,
+			{
+				...withdrawn,
+				publicationDecision: {
+					decision: "withdrawn",
+					withdrawnBy: "synthetic-publisher",
+					withdrawnOn: "2026-01-23",
+					rationale: "Synthetic withdrawal.",
+					revision: withdrawn.publicationDecision.revision,
+				},
+			},
+		],
+	});
+	const dist = output();
+	add(
+		dist,
+		"current.html",
+		`<title>${title} actualizado | brechas.cl</title><p>Revisa el ${title}.</p>`,
+	);
+	assertPublicOutput(snapshot, dist);
+	add(dist, "previous.html", `<title>${title} | brechas.cl</title>`);
+	expect(() => assertPublicOutput(snapshot, dist)).toThrow(
+		/^Unsafe static output$/,
+	);
 });
 
 test.each([
@@ -220,7 +280,7 @@ test.each([
 			],
 		});
 		const dist = output();
-		const html = `<h1>${publicCopy.title}</h1><p>${name.replace("&", "&amp;")}</p><cite>${title}</cite>`;
+		const html = `<meta property="og:title" content="Synthetic incident &quot;notice&quot;"><h1>${publicCopy.title}</h1><p>${name.replace("&", "&amp;")}</p><cite>${title}</cite>`;
 		const projected = projectPublicRegistry(snapshot);
 		add(dist, "registry.json", JSON.stringify(projected));
 		add(dist, "page.html", html);

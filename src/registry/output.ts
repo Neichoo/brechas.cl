@@ -1,5 +1,6 @@
 import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { visit as visitJson } from "jsonc-parser";
 import { projectPublicRegistry } from "../domain/publication.ts";
 import type { Registry } from "../domain/validation.ts";
 
@@ -64,6 +65,7 @@ function contains(text: string, marker: string, incidentId: boolean) {
 			text === marker ||
 			text.startsWith(`${marker}.`) ||
 			text.includes(`>${marker}<`) ||
+			text.includes(`<title>${marker} | brechas.cl</title>`) ||
 			text.includes(`/${marker}/`) ||
 			new RegExp(`["']${marker}["'](?!\\s*:)`).test(text)
 		);
@@ -74,13 +76,33 @@ function contains(text: string, marker: string, incidentId: boolean) {
 	return text.includes(marker);
 }
 
-// Only extend single-word organization matches to rendered copy and metadata.
+// Check rendered copy, metadata and JSON string values, not keys or JS identifiers.
 function mentionsName(text: string, name: string) {
 	const word = new RegExp(
 		`(?<![\\p{L}\\p{N}_])${name}(?![\\p{L}\\p{N}_])`,
 		"u",
 	);
-	const html = text.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, "");
+	let inData = false;
+	function checkValues(json: string) {
+		visitJson(json, {
+			onLiteralValue(value) {
+				if (typeof value === "string" && word.test(value)) inData = true;
+			},
+		});
+	}
+	if (/^\s*(?:\{|\[|")/.test(text)) checkValues(text);
+	const html = text.replace(
+		/<(script|style)\b([^>]*)>([\s\S]*?)<\/\1>/gi,
+		(_, tag, attributes, body) => {
+			if (
+				tag.toLowerCase() === "script" &&
+				/\stype\s*=\s*(["'])application\/ld\+json\1/i.test(attributes)
+			)
+				checkValues(body);
+			return "";
+		},
+	);
+	if (inData) return true;
 	const copy = /<meta\b[^>]*?\scontent=(["'])(.*?)\1|<\/?[a-z][^>]*>([^<]+)/gi;
 	for (const [, , content, visible] of html.matchAll(copy)) {
 		if (word.test(content ?? visible)) return true;
@@ -110,7 +132,16 @@ function omittedMarkers(registry: Registry) {
 		for (const value of values) {
 			if (!value.startsWith(marker)) continue;
 			matches.add(value);
-			matches.add(value.replaceAll("&", "&amp;"));
+			const escaped = value.replaceAll("&", "&amp;");
+			matches.add(escaped);
+			// The raw pass sees Astro's escaped text and attributes before decoding.
+			matches.add(
+				escaped
+					.replaceAll('"', "&quot;")
+					.replaceAll("'", "&#39;")
+					.replaceAll("<", "&lt;")
+					.replaceAll(">", "&gt;"),
+			);
 			omitted.get(serialized(marker))?.add(serialized(value));
 		}
 	}
@@ -145,10 +176,10 @@ function inspect(registry: Registry, dist: string) {
 		}
 		for (const [marker, overlaps] of omitted) {
 			if (!text.includes(marker)) continue;
-			// Mask only complete occurrences for this marker. Check the rest as usual.
+			// Keep JSON strings valid while masking complete occurrences for this marker.
 			let candidate = text;
 			for (const complete of overlaps)
-				candidate = candidate.replaceAll(complete, "\0");
+				candidate = candidate.replaceAll(complete, "\uFFFC");
 			if (
 				contains(candidate, marker, incidentIds.has(marker)) ||
 				(singleWordNames.has(marker) && mentionsName(candidate, marker))

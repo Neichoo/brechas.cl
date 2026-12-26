@@ -2,7 +2,15 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { assert, expect, test } from "vitest";
 import { matches, queryFromHash } from "../src/components/search/filters";
+import { registrySchema } from "../src/domain/validation";
 import { loadRegistry } from "../src/registry/load";
+import {
+	incident,
+	organization,
+	publicCopy,
+	sources,
+	syntheticAuthorization,
+} from "./fixtures/registry";
 import { createAstroSite } from "./helpers/astro-site";
 
 const demo = new URL("./fixtures/demo.json", import.meta.url);
@@ -112,7 +120,40 @@ test("the static list links each published incident once, newest first, without 
 	);
 }, 60_000);
 
-test("filter options and result count follow current publications, including a source change", () => {
+test("separate results distinguish public namesakes and show only the linked organization", () => {
+	const { dist, build } = createAstroSite();
+	const organizations = [
+		{ ...organization, id: "norte", name: "Red Ficticia", country: "Chile" },
+		{ ...organization, id: "sur", name: "Red Ficticia", country: "Uruguay" },
+	];
+	const data = registrySchema.parse({
+		organizations,
+		sources,
+		incidents: organizations.map(({ id }) => ({
+			...incident,
+			publicCopy,
+			id: `caso-${id}`,
+			organizationIds: [id],
+		})),
+	});
+	data.incidents = data.incidents.map((item) =>
+		syntheticAuthorization(item, data),
+	);
+	build(data);
+	const results = listing(dist).match(/<article\b[^>]*>.*?<\/article>/gs);
+	for (const [id, label] of [
+		["norte", "Red Ficticia (Chile)"],
+		["sur", "Red Ficticia (Uruguay)"],
+	]) {
+		const result = results?.find((entry) =>
+			entry.includes(`href="/brechas/caso-${id}/"`),
+		);
+		expect(result).toContain(label);
+		expect(result?.match(/Red Ficticia/g)).toHaveLength(1);
+	}
+}, 60_000);
+
+test("filter options and results follow a shared source change and a withdrawal", () => {
 	const { dist, build } = createAstroSite();
 	const data = loadRegistry(demo);
 	build(data);
@@ -136,6 +177,31 @@ test("filter options and result count follow current publications, including a s
 	const updated = listing(dist);
 	expect(updated).toContain("3 incidentes");
 	expect(updated).not.toMatch(
-		/Educación|Tecnología|Núbula|Órbita|demo-acceso|demo-permisos/,
+		/Educación|Tecnología|Datos de contacto|Datos de cuenta|Núbula|Órbita|demo-acceso|demo-permisos/,
 	);
+	expect(updated).toContain("Comercio");
+	expect(updated).toContain("Datos financieros");
+	expect(updated).toContain('href="/brechas/demo-pagos/"');
+
+	const payment = data.incidents.find(({ id }) => id === "demo-pagos");
+	assert(payment?.publicationDecision?.decision === "authorized");
+	payment.publicationDecision = {
+		decision: "withdrawn",
+		withdrawnBy: "demo-interno-publicacion",
+		withdrawnOn: "2026-02-12",
+		rationale: "Synthetic withdrawal.",
+		revision: payment.publicationDecision.revision,
+	};
+	build(data);
+	const remaining = listing(dist);
+	expect(remaining).toContain("2 incidentes");
+	expect(remaining).not.toMatch(
+		/Comercio|Datos financieros|Tómbola|demo-pagos/,
+	);
+	expect(remaining).toContain("Cultura");
+	expect(remaining).toContain("Datos de identificación");
+	expect(remaining.match(/href="\/brechas\/[^"/]+\/"/g)).toEqual([
+		'href="/brechas/demo-respaldo/"',
+		'href="/brechas/demo-envio/"',
+	]);
 }, 60_000);

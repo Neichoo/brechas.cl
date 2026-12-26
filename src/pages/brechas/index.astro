@@ -4,9 +4,11 @@ import SearchControls from "../../components/search/SearchControls.astro";
 import EditorialList from "../../components/ui/EditorialList.astro";
 import EmptyState from "../../components/ui/EmptyState.astro";
 import SiteLayout from "../../layouts/SiteLayout.astro";
+import { labelOrganizations } from "../../registry/presentation";
 import { getPublicRegistry } from "../../registry/public";
 
 const { incidents, organizations } = await getPublicRegistry();
+const directory = labelOrganizations(organizations);
 const sectors = [...new Set(organizations.map(({ sector }) => sector))].sort(
   new Intl.Collator("es-CL").compare,
 );
@@ -29,7 +31,7 @@ const description =
       <div id="results">
         <EditorialList>
           {incidents.map((incident) => {
-            const linked = organizations.filter(({ id }) =>
+            const linked = directory.filter(({ id }) =>
               incident.organizationIds.includes(id),
             );
             return (

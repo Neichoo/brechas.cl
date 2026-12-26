@@ -8,6 +8,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { expect, onTestFinished, test } from "vitest";
+import { projectPublicRegistry } from "../src/domain/publication";
 import { registrySchema } from "../src/domain/validation";
 import { assertPublicOutput } from "../src/registry/output";
 import {
@@ -146,6 +147,96 @@ test("allows projected and shared information, ordinary words and partial ID mat
 	assertPublicOutput(mixed, dist);
 });
 
+const pendingName = registrySchema.parse({
+	...registry,
+	organizations: [{ ...organization, name: "Nublaficticia" }],
+});
+
+test.each([
+	"<h1>Incidente de Nublaficticia</h1>",
+	'<meta property="og:title" content="Incidente de Nublaficticia">',
+])("rejects an omitted organization named in page copy (case %#)", (text) => {
+	const dist = output();
+	add(dist, "page.html", text);
+	expect(() => assertPublicOutput(pendingName, dist)).toThrow(
+		/^Unsafe static output$/,
+	);
+});
+
+test("does not treat partial names or code identifiers as organization mentions", () => {
+	const dist = output();
+	add(
+		dist,
+		"page.html",
+		"<h1>Nublaficticias</h1><script>let Nublaficticia = 1;</script>",
+	);
+	add(dist, "app.js", "const Nublaficticia = 2;");
+	assertPublicOutput(pendingName, dist);
+});
+
+test.each([
+	"Nublaficticia",
+	"Nublaficticia Norte",
+	"Synthetic incident",
+	"Synthetic account",
+])(
+	"allows complete projected names and titles but rejects a separate omitted prefix (case %#)",
+	(prefix) => {
+		const name = "Nublaficticia Norte & Sur";
+		const title = 'Synthetic incident "notice"';
+		const data = registrySchema.parse({
+			organizations: [
+				{ ...organization, name },
+				{
+					...organization,
+					id: "other-group",
+					name: prefix === "Nublaficticia" ? prefix : "Nublaficticia Norte",
+				},
+			],
+			sources: [
+				{ ...original, title },
+				registry.sources[1],
+				{
+					...original,
+					id: "other-source",
+					title: "Synthetic incident",
+					url: "https://synthetic.test/other",
+				},
+			],
+			incidents: [
+				{ ...incident, publicCopy },
+				{
+					...incident,
+					id: "other-case",
+					publicCopy: { ...publicCopy, title: "Synthetic account" },
+				},
+			],
+		});
+		const snapshot = registrySchema.parse({
+			...data,
+			incidents: [
+				syntheticAuthorization(data.incidents[0], data),
+				data.incidents[1],
+			],
+		});
+		const dist = output();
+		const html = `<h1>${publicCopy.title}</h1><p>${name.replace("&", "&amp;")}</p><cite>${title}</cite>`;
+		const projected = projectPublicRegistry(snapshot);
+		add(dist, "registry.json", JSON.stringify(projected));
+		add(dist, "page.html", html);
+		assertPublicOutput(snapshot, dist);
+		add(dist, "page.html", `${html}<p>${prefix}</p>`);
+		expect(() => assertPublicOutput(snapshot, dist)).toThrow(
+			/^Unsafe static output$/,
+		);
+		add(dist, "page.html", html);
+		add(dist, "registry.json", JSON.stringify([prefix, projected]));
+		expect(() => assertPublicOutput(snapshot, dist)).toThrow(
+			/^Unsafe static output$/,
+		);
+	},
+);
+
 test("allows a longer projected URL but still rejects a separate omitted URL in the same output", () => {
 	const url = `${original.url}?folio=23`;
 	const linked = `${url}7&lang=es`;
@@ -185,7 +276,7 @@ test("allows ordinary counts, words, source-like keys and partial incident IDs",
 	add(
 		dist,
 		"index.html",
-		'<a href="/cases/pruebasinteticas">La pruebasintetica suma 791 casos.</a>',
+		'<a href="/cases/pruebasinteticas">La pruebasintetica suma 791 casos.</a><a href="/brechas/pruebasinteticas.html">Ver</a>',
 	);
 	assertPublicOutput(simpleIds, dist);
 });
@@ -193,6 +284,7 @@ test("allows ordinary counts, words, source-like keys and partial incident IDs",
 test.each([
 	["cases/791/index.html", "ok"],
 	["listing.html", '<a href="/cases/pruebasintetica">Ver</a>'],
+	["listing.html", '<a href="/brechas/pruebasintetica.html">Ver</a>'],
 	[
 		"detail.html",
 		'<meta property="og:url" content="https://synthetic.test/cases/791">',

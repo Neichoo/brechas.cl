@@ -1,5 +1,5 @@
 import { lstatSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { visit as visitJson } from "jsonc-parser";
 import {
 	type PublicRegistry,
@@ -131,10 +131,13 @@ function mentionsName(text: string, name: string) {
 		},
 	);
 	if (inData) return true;
-	const copy =
-		/<meta\b[^>]*?\scontent\s*=\s*(["'])(.*?)\1|(?:<\/?[a-z][^>]*>|<!--.*?-->)([^<]*)/gis;
-	for (const [, , content, visible] of html.matchAll(copy)) {
-		if (word.test(content ?? visible)) return true;
+	const metadata = /<meta\b[^>]*?\scontent\s*=\s*(["'])(.*?)\1/gis;
+	for (const [, , content] of html.matchAll(metadata)) {
+		if (word.test(content)) return true;
+	}
+	const copy = /(?:<\/?[a-z][^>]*>|<!--.*?-->)([^<]*)/gis;
+	for (const [, visible] of html.matchAll(copy)) {
+		if (word.test(visible)) return true;
 	}
 	return false;
 }
@@ -227,8 +230,13 @@ function inspect(registry: Registry, dist: string) {
 	let files = 0;
 	function scan(directory: string) {
 		for (const file of readdirSync(directory, { withFileTypes: true })) {
-			if (directory === join(dist, "brechas") && omittedIds.has(file.name))
-				throw new Error("Unsafe static output");
+			if (directory === join(dist, "brechas")) {
+				const id =
+					file.isFile() && file.name !== "index.html"
+						? basename(file.name, ".html")
+						: file.name;
+				if (omittedIds.has(id)) throw new Error("Unsafe static output");
+			}
 			check(file.name);
 			const path = join(directory, file.name);
 			if (file.isDirectory()) scan(path);

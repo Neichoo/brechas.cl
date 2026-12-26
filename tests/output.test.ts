@@ -207,6 +207,10 @@ test.each([
 	["page.html", "<p>Incidente <!-- fuente -->de Nublaficticia</p>"],
 	[
 		"page.html",
+		'<p itemscope><meta itemprop="datePublished" content="2026-01-01">Aviso de Nublaficticia.</p>',
+	],
+	[
+		"page.html",
 		'<meta name="description" content = "Incidente de Nublaficticia">',
 	],
 	[
@@ -305,6 +309,7 @@ test("rejects a withdrawn one-word page title with the site suffix but allows it
 
 test.each([
 	[`brechas/${organization.id}/index.html`, "ok"],
+	[`brechas/${organization.id}.html`, "ok"],
 	["index.html", `<a href="/brechas/${organization.id}/">Ver</a>`],
 	["index.html", `<a href="/brechas/${organization.id}">Ver</a>`],
 	["index.html", `<a href="/brechas/${organization.id}#fuentes">Ver</a>`],

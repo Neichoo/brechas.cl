@@ -41,7 +41,7 @@ Prepara `publicCopy` antes de pedir las revisiones. Sin este contenido la ficha 
 - `publishedOn`: fecha de publicación editorial **de esta versión** de la ficha, en formato `AAAA-MM-DD`. Es la fecha que ordena las publicaciones. No corresponde al incidente, a la fuente, a la autorización ni a la compilación. No deduzcas la fecha del incidente a partir de otra fecha.
 - `recommendedActions`: una o más medidas concretas, en lenguaje claro, para quienes pudieran verse afectados.
 - `uncertainty`: si corresponde, explica qué sigue sin saberse. No rellenes vacíos con supuestos.
-- `riskExplanation`: si hay un nivel de riesgo determinado, explica en términos sencillos qué daño y qué exposición lo justifican. Sin esta explicación no se publica un nivel determinado ni la ficha. Si el riesgo es indeterminado, el sitio puede mostrar la ficha y los motivos de la incertidumbre. No se copian las justificaciones internas ni el texto del conflicto.
+- `riskExplanation`: si hay un nivel de riesgo determinado, explica en términos sencillos qué daño y qué exposición lo justifican. Sin esta explicación no se publica un nivel determinado ni la ficha. Si las fuentes sobre la gravedad del daño y el grado de exposición son distintas, conviene indicar cuál respalda cada evaluación. Si el riesgo es indeterminado, el sitio puede mostrar la ficha y los motivos de la incertidumbre. No se copian las justificaciones internas ni el texto del conflicto.
 
 ## Cómo registrar o renovar la revisión editorial
 
@@ -111,9 +111,13 @@ El control compara el registro validado con la [misma selección pública que us
 
 Si el comando falla, **no publiques `dist/`**. Astro puede haber dejado archivos en el disco. Para evitar que se divulguen rutas o contenido, el comando oculta los mensajes de Astro. Si aparece `Unsafe static output`, revisa localmente los archivos generados y comprueba que la carpeta exista, tenga archivos y no contenga enlaces simbólicos. Corrige el origen del problema y vuelve a compilar. Para reproducir errores, usa datos sintéticos en una copia temporal.
 
-La búsqueda reconoce coincidencias textuales y algunos escapes de HTML y JSON, incluido el que usa Astro para `<` en `define:vars`. Si un nombre de organización, un título o un enlace omitido coincide con el comienzo de otro del mismo tipo que sí se publica, el control permite el valor público completo. Si el valor omitido aparece también por separado, la compilación falla.
+La búsqueda reconoce coincidencias textuales y algunos escapes de HTML y JSON, incluido el que usa Astro para `<` en `define:vars`. Si un nombre de organización, un título o un enlace omitido coincide con el comienzo de otro del mismo tipo que sí se publica, el control permite el valor público completo, incluso cuando Astro codifica sus comillas como `&quot;`. Si el valor omitido aparece también por separado, la compilación falla. Esto incluye los títulos de una sola palabra que aparecen antes de ` | brechas.cl` en el elemento `<title>`.
 
-El control busca nombres de organizaciones de una sola palabra en el texto visible y los metadatos. En cambio, una palabra que indica el país o el sector no identifica por sí sola a una organización. Para evitar confundir palabras y cantidades con identificadores de fichas, el control busca estos identificadores en contextos como el final de una ruta (incluso antes de `.html`), las claves de índices JSON y las columnas separadas por tabulaciones.
+El control busca nombres de organizaciones de una sola palabra en el texto visible, los metadatos y los valores de texto de JSON, incluidos los bloques `application/ld+json` en HTML. No interpreta los identificadores de JavaScript como texto para el público. Una palabra que indica el país o el sector no identifica por sí sola a una organización. Tampoco se busca por separado el territorio de una cifra (`scope.name`), pero si coincide con el nombre de una organización omitida, ese nombre se sigue buscando.
+
+Si un título omitido coincide con una categoría de datos, se permite la etiqueta exacta de `categoryLabels` junto con su código en la ficha (`data`) o en el filtro (`option`). Se siguen revisando las demás apariciones del título.
+
+Para evitar confundir palabras y cantidades con identificadores de fichas, el control busca estos identificadores en contextos como el final de una ruta (incluso antes de `.html`), las claves de índices JSON y las columnas separadas por tabulaciones. Si una ficha se omite, se rechazan su directorio y las referencias a `/brechas/<id>/` aunque una organización publicada tenga el mismo identificador.
 
 Puede haber coincidencias fortuitas. El control tampoco detecta por sí solo cifras o fechas aisladas, textos recortados, archivos comprimidos, imágenes ni material ausente del registro actual. No consulta los sitios enlazados ni evalúa el riesgo de identificar a alguien.
 

@@ -213,6 +213,7 @@ test.each([
 		"page.html",
 		'<meta name="description" content = "Incidente de Nublaficticia">',
 	],
+	["page.html", '<meta name="description" content=Nublaficticia>'],
 	[
 		"page.html",
 		'<meta property="og:title" content="Incidente de Nublaficticia">',
@@ -243,6 +244,7 @@ test.each([
 
 test("does not treat partial names or code identifiers as organization mentions", () => {
 	const dist = output();
+	add(dist, "index.html", '<meta name="description" content=Nublaficticias>');
 	add(
 		dist,
 		"page.html",

@@ -131,9 +131,10 @@ function mentionsName(text: string, name: string) {
 		},
 	);
 	if (inData) return true;
-	const metadata = /<meta\b[^>]*?\scontent\s*=\s*(["'])(.*?)\1/gis;
-	for (const [, , content] of html.matchAll(metadata)) {
-		if (word.test(content)) return true;
+	const metadata =
+		/<meta\b[^>]*?\scontent\s*=\s*(?:(["'])(.*?)\1|([^\s"'`=<>]+))/gis;
+	for (const [, , quoted, unquoted] of html.matchAll(metadata)) {
+		if (word.test(quoted ?? unquoted)) return true;
 	}
 	const copy = /(?:<\/?[a-z][^>]*>|<!--.*?-->)([^<]*)/gis;
 	for (const [, visible] of html.matchAll(copy)) {

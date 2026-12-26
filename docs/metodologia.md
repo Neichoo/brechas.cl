@@ -49,7 +49,9 @@ Conservamos también la evidencia de exposición de otros escenarios del inciden
 
 Si el escenario elegido da riesgo bajo y hay otro con exposición posible o confirmada, el riesgo queda **indeterminado** hasta revisar la selección: incluso con daño limitado, ese otro escenario daría al menos riesgo medio. Para comparar los demás niveles hay que conocer la gravedad del daño en cada escenario. Esa evaluación le corresponde al editor.
 
-**Ejemplo sintético:** si la consecuencia previsible es tener que recuperar una cuenta, la gravedad es considerable. Con una vía de acceso documentada, el riesgo es medio. Si se acredita acceso no autorizado a los datos utilizables, sube a alto. Si solo se sabe que hubo una brecha, sin antecedentes sobre la vía de acceso, es indeterminado.
+**Ejemplo sintético: recuperación de una cuenta.** Tener que recuperar el acceso a una cuenta es un daño considerable. Si la exposición es posible, el riesgo es medio. Si se acredita que un tercero accedió sin autorización a datos utilizables, sube a alto. Si sabemos qué datos se comprometieron, pero seguimos sin antecedentes sobre la vía de acceso, el riesgo queda indeterminado.
+
+**Ejemplo sintético: dos versiones sobre un mismo enlace.** Un informe señala que se bloqueó el único enlace al archivo antes de que alguien pudiera usarlo. Otro indica que un tercero sin autorización descargó el archivo por ese mismo enlace. Si el daño previsto es tener que disputar un cobro, el riesgo sería medio con la exposición contenida y alto con la exposición confirmada. Hasta aclarar la contradicción, el riesgo queda indeterminado.
 
 ## Qué casos consideramos en Chile
 
@@ -111,6 +113,10 @@ La decisión editorial solo rige para la versión revisada. Si cambia la huella 
 
 ## Privacidad y autorización para publicar
 
-La verificación no autoriza la publicación. Antes de publicar, un editor debe revisar las fuentes, la evaluación de riesgo y la posibilidad de identificar personas incluso por combinación de datos. Omitimos identidades, muestras, credenciales y enlaces a filtraciones. Si no podemos proteger a las personas, detenemos la publicación.
+Ni la verificación del caso ni el nivel de riesgo autorizan la publicación. Una vez confirmados los hechos, un editor debe aprobar la revisión de privacidad. Luego, quien se encarga de publicar debe comprobar ambas revisiones y autorizar expresamente la publicación de esa misma versión de la ficha. Registramos las tres decisiones humanas por separado, aunque las tome la misma persona.
+
+Antes de publicar, un editor debe revisar las fuentes, la evaluación de riesgo y la posibilidad de identificar personas incluso por combinación de datos. Omitimos identidades, muestras, credenciales y enlaces a filtraciones. Si no podemos proteger a las personas, detenemos la publicación.
+
+El riesgo indeterminado no impide por sí solo publicar la ficha. En ese caso, explicamos los motivos de la incertidumbre.
 
 En esta etapa solo usamos casos sintéticos en las pruebas. Siguen vigentes los requisitos previos a la primera publicación de la [hoja de ruta](roadmap.md) y la [carta fundacional](fundamentos.md).

@@ -1,6 +1,6 @@
 name: Hacer una pregunta
 description: Aclara una duda sobre el sitio, la documentación o cómo contribuir.
-title: "[Pregunta] "
+title: "[Question] "
 labels: [question]
 body:
   - type: markdown

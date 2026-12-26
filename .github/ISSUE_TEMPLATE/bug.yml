@@ -1,6 +1,6 @@
 name: Informar un error
 description: Algo del sitio o del proyecto no funciona como esperabas.
-title: "[Error] "
+title: "[Bug] "
 labels: [bug]
 body:
   - type: markdown

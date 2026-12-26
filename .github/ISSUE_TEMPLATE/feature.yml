@@ -1,6 +1,6 @@
 name: Proponer una mejora
 description: Sugiere una funcionalidad o un cambio en la experiencia de uso.
-title: "[Mejora] "
+title: "[Enhancement] "
 labels: [enhancement]
 body:
   - type: markdown

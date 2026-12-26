@@ -14,9 +14,15 @@ Valida el conjunto con `registrySchema.parse` antes de usar `verifyIncident` y `
 
 ## Issues y pull requests
 
-Elige el formulario de error, pregunta, mejora o tarea. Conserva el prefijo del título para que GitHub pueda clasificar el issue incluso si lo creas desde la línea de comandos. Para informar una vulnerabilidad del proyecto, sigue la [política de seguridad](SECURITY.md).
+Elige el formulario que corresponda y conserva el prefijo del título: `[Task]` para tareas, `[Bug]` para errores, `[Enhancement]` para mejoras y `[Question]` para preguntas. Usa los mismos prefijos desde la línea de comandos. El etiquetador también reconoce `[Tarea]`, `[Error]`, `[Mejora]` y `[Pregunta]`. Para informar una vulnerabilidad del proyecto, sigue la [política de seguridad](SECURITY.md).
 
-El etiquetador usa el título de los issues y las rutas modificadas y el nombre de la rama de los PR. Agrega etiquetas sin quitar las que asigne el equipo. Todo se procesa en GitHub, sin ejecutar código del PR. Si corresponde, vincula el issue desde la plantilla del PR con `Closes #123`.
+Si corresponde, vincula el issue desde la plantilla del PR con `Closes #123`. El etiquetador agrega etiquetas según la rama de origen y las rutas modificadas, sin quitar las que asigne el equipo.
+
+GitHub [bloqueó `pull_request_target` antes de iniciar los trabajos](https://github.com/brechas-cl/brechas.cl/actions/runs/51863447072). Por eso, cuando GitHub solicita la ejecución de `CI` para un PR, `Labeler` usa `workflow_run` (`requested`). Aplica las reglas de `main` a los PR abiertos hacia esa rama. Consulta solo metadatos del repositorio base, sin ejecutar código del PR ni descargar artefactos. Si no puede identificar un único PR o el commit ya cambió, no agrega etiquetas.
+
+El trabajo de PR solo necesita `pull-requests: write` para consultar el PR y agregar etiquetas. Los trabajos que clasifican issues o crean etiquetas en `main` solo necesitan `issues: write`.
+
+Para comprobar un cambio del etiquetador, espera a que se integre en `main`. En un PR posterior, por ejemplo desde `fix/enlaces` con cambios en `docs/`, agrega una etiqueta manual y sube un nuevo commit. Revisa en **Actions** que se ejecute el trabajo `pull-requests` de `Labeler`. Confirma en el PR que aparezcan `bug` y `documentation` y se conserve la etiqueta manual. Volver a ejecutar la CI anterior no genera el evento `requested`.
 
 ## Commits y versiones
 

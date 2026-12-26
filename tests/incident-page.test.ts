@@ -44,6 +44,7 @@ test("the published version identifies all linked organizations and distinguishe
 		/<h1\b[^>]*>\s*Caso ficticio: acceso a cuentas de Núbula en Órbita\s*<\/h1>/,
 	);
 	expect(text).toContain("Ficha publicada el 10 de febrero de 2026");
+	expect(text).toContain("Esta fecha no indica cuándo ocurrió la brecha");
 	expect(text).toContain(
 		"terceros entraron sin autorización a cuentas de estudiantes",
 	);
@@ -59,6 +60,13 @@ test("the published version identifies all linked organizations and distinguishe
 	);
 	expect(text).toContain(
 		"Qué puedes hacer Revisa los datos de recuperación y cierra las sesiones que no reconozcas. Cambia tu contraseña y activa la verificación en dos pasos.",
+	);
+	expect(text).toContain("Este registro no confirma si la brecha te afectó");
+	expect(text).toContain(
+		"entra directamente al sitio oficial de la organización",
+	);
+	expect(text).toContain(
+		"Si no puedes acceder a tu cuenta, busca ahí un canal de atención que no requiera iniciar sesión",
 	);
 });
 
@@ -167,6 +175,9 @@ test("both verified facts and the assessed data categories point to the original
 	const { html, text } = await render("demo-acceso");
 	expect(text).toContain("Verificado");
 	expect(text).toContain(
+		"Una categoría por sí sola no confirma qué datos específicos se comprometieron",
+	);
+	expect(text).toContain(
 		"Fuente original: Informe ficticio sobre dos incidentes en la plataforma educativa",
 	);
 	expect(html.replace(/<[^>]+>/g, "").replace(/\s+/g, " ")).toContain(
@@ -202,6 +213,58 @@ test("each figure keeps its unit, geography, precision and source without combin
 	expect(payments.text).toContain("80 personas Mundo · Estimación Fuente 1");
 	expect(payments.text).toContain(
 		"60 registros Uruguay · Cifra confirmada Fuente 1",
+	);
+});
+
+test("each risk axis cites only originals supporting its rating in the assessed scenario", async () => {
+	const access = {
+		evidence: "access",
+		rationale: "Synthetic internal assessment.",
+		sourceId: "findings",
+	};
+	const data = registrySchema.parse({
+		...registry,
+		sources: [...registry.sources, ...loadRegistry(demo).sources],
+		incidents: [
+			{
+				...incident,
+				publicCopy,
+				risk: {
+					...incident.risk,
+					exposure: [
+						...incident.risk.exposure,
+						{ ...access, sourceId: "demo-boletin", otherScenario: true },
+						access,
+						{ ...access, evidence: "misuse" },
+					],
+				},
+			},
+		],
+	});
+	data.incidents = [syntheticAuthorization(data.incidents[0], data)];
+	const { incidents, organizations, sources } = projectPublicRegistry(data);
+	expect(incidents[0].risk).toStrictEqual({
+		level: "high",
+		severity: "substantial",
+		harmSourceId: "notice",
+		exposure: "confirmed",
+		exposureSourceIds: ["findings"],
+		explanation: publicCopy.riskExplanation,
+	});
+	const html = await container.renderToString(IncidentPage, {
+		props: { incident: incidents[0], organizations, sources },
+	});
+	expect(html).toMatch(
+		/Considerable(?:(?!<\/dd>)[\s\S])*?href="#fuente-notice"/,
+	);
+	expect(html).toMatch(
+		/Confirmada(?:(?!<\/dd>)[\s\S])*?href="#fuente-findings"/,
+	);
+	expect(html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ")).toContain(
+		"Gravedad del daño previsible Considerable Fuente 3 Exposición Confirmada Fuente 2",
+	);
+	expect(html).not.toMatch(
+		/Synthetic internal assessment|otherScenario|possible_pathway|misuse/,
 	);
 });
 

@@ -1,31 +1,50 @@
 ---
+import HomeSearch from "../components/HomeSearch.astro";
+import IncidentSummary from "../components/IncidentSummary.astro";
+import EditorialList from "../components/ui/EditorialList.astro";
+import EmptyState from "../components/ui/EmptyState.astro";
+import Link from "../components/ui/Link.astro";
 import SiteLayout from "../layouts/SiteLayout.astro";
+import { labelOrganizations } from "../registry/presentation";
+import { getPublicRegistry } from "../registry/public";
 
+const { incidents, organizations } = await getPublicRegistry();
+const directory = labelOrganizations(organizations);
+const recent = incidents.slice(0, 3);
 const title = "Registro público de brechas de seguridad en Chile";
 const repo = "https://github.com/brechas-cl/brechas.cl";
 const values = [
   [
     "Transparencia",
-    "Mostramos las fuentes y explicamos cómo evaluamos cada caso.",
+    "Publicamos las fuentes, el método de evaluación y los conflictos de interés.",
   ],
-  ["Independencia", "No aceptamos pagos para modificar u ocultar incidentes."],
-  ["Rigor", "Distinguimos lo confirmado de lo que sigue en investigación."],
+  [
+    "Independencia",
+    "Ningún pago condiciona la inclusión, modificación o retiro de una ficha.",
+  ],
+  [
+    "Rigor",
+    "Atribuimos cada cifra y distinguimos personas, registros y estimaciones.",
+  ],
   [
     "Privacidad",
-    "Describimos los datos expuestos sin identificar a las víctimas.",
+    "Informamos categorías de datos. Excluimos identidades de víctimas, muestras, credenciales y enlaces a filtraciones. Nunca comercializamos datos personales.",
   ],
   [
     "Imparcialidad",
-    "Aplicamos los mismos criterios a entidades públicas y privadas.",
+    "Evaluamos entidades públicas y privadas con las mismas reglas. Un incidente por sí solo no demuestra negligencia.",
   ],
-  ["Responsabilidad", "Explicamos qué corregimos, cuándo y por qué."],
+  [
+    "Responsabilidad",
+    "Damos espacio a las aclaraciones y documentamos las correcciones con fecha y motivo.",
+  ],
   [
     "Accesibilidad",
-    "Usamos lenguaje claro y diseñamos para distintas formas de navegar.",
+    "Explicamos consecuencias y medidas en lenguaje claro. Apuntamos a WCAG 2.2 AA.",
   ],
   [
     "Colaboración",
-    "Abrimos el código y la metodología a la revisión de la comunidad.",
+    "Aceptamos mejoras al código y la metodología. La publicación de casos requiere revisión humana.",
   ],
 ];
 ---
@@ -35,36 +54,79 @@ const values = [
   description={
     title + ". Iniciativa independiente, gratuita y de código abierto."
   }
-  links={[{ href: repo, label: "GitHub" }]}
 >
-  <section class="intro">
-    <p class="kicker">Registro en preparación</p>
-    <h1>{title}</h1>
-    <p class="lead">
-      Una iniciativa independiente, gratuita y de código abierto. Aún no
-      publicamos casos ni recibimos denuncias.
-    </p>
-  </section>
-  <div class="purpose">
-    <section>
-      <h2>Misión</h2>
-      <p>
-        Documentar, verificar y divulgar brechas de seguridad que comprometan
-        datos personales en Chile, mediante información pública, accesible y
-        sustentada en evidencia.
+  <div class="intro">
+    <div>
+      <p class="kicker">
+        {recent.length ? "Datos personales" : "Registro en preparación"}
       </p>
-    </section>
-    <section>
-      <h2>Visión</h2>
-      <p>
-        Contribuir a un Chile donde las personas puedan conocer cómo se protege
-        su información personal y las organizaciones rindan cuentas sobre su
-        gestión y seguridad.
-      </p>
-    </section>
+      <h1>{title}</h1>
+    </div>
+    {recent.length ? (
+      <HomeSearch />
+    ) : (
+      <EmptyState title="Aún no hay fichas publicadas.">
+        <p>
+          Antes de publicar un caso, revisamos las fuentes y verificamos su
+          impacto en personas en Chile. Por ahora no recibimos denuncias.
+        </p>
+        <Link href="/metodologia/" variant="forward">
+          Cómo evaluamos cada caso
+        </Link>
+      </EmptyState>
+    )}
   </div>
-  <section class="values">
-    <h2>Valores</h2>
+
+  {recent.length > 0 && (
+    <section aria-labelledby="recent-title">
+      <div class="recent-heading">
+        <h2 id="recent-title">Últimas fichas publicadas</h2>
+        <Link href="/brechas/" variant="forward">
+          Ver todas las brechas
+        </Link>
+      </div>
+      <EditorialList>
+        {recent.map((incident) => (
+          <li>
+            <IncidentSummary
+              {incident}
+              organizations={directory.filter(({ id }) =>
+                incident.organizationIds.includes(id),
+              )}
+            />
+          </li>
+        ))}
+      </EditorialList>
+    </section>
+  )}
+
+  <section id="proyecto" tabindex="-1" aria-labelledby="project-title">
+    <div class="purpose">
+      <div>
+        <h2 id="project-title">El proyecto</h2>
+        <p class="lead">
+          Somos una iniciativa ciudadana independiente, gratuita y de código
+          abierto.
+        </p>
+      </div>
+      <section>
+        <h3>Misión</h3>
+        <p>
+          Documentar, verificar y divulgar brechas de seguridad que comprometan
+          datos personales en Chile, mediante información pública, accesible y
+          sustentada en evidencia.
+        </p>
+      </section>
+      <section>
+        <h3>Visión</h3>
+        <p>
+          Contribuir a un Chile donde las personas puedan conocer cómo se
+          protege su información personal y las organizaciones rindan cuentas
+          sobre su gestión y seguridad.
+        </p>
+      </section>
+    </div>
+    <h3>Valores</h3>
     <dl>
       {values.map(([name, detail]) => (
         <div>
@@ -77,38 +139,72 @@ const values = [
   <a slot="footer" href={repo + "/blob/main/docs/fundamentos.md"}>
     Carta fundacional
   </a>
+  <a slot="footer" href={repo}>
+    Código en GitHub
+  </a>
 </SiteLayout>
 <style>
-  .intro {
-    padding-block-end: var(--space-7);
-  }
-  h1 {
-    max-inline-size: 27ch;
-    margin-block-end: var(--space-5);
-  }
+  .intro,
   .purpose,
   dl {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
     gap: var(--space-5) var(--gutter);
   }
-  .purpose,
-  .values {
-    border-top: 1px solid;
+
+  .intro {
+    align-items: center;
+  }
+
+  .recent-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2) var(--gutter);
+    margin-block: var(--space-7) var(--space-3);
+  }
+
+  h1,
+  .recent-heading h2 {
+    margin: 0;
+  }
+
+  #proyecto {
+    border-block-start: 1px solid;
+    margin-block-start: var(--space-7);
     padding-block-start: var(--space-6);
   }
+
+  @media (min-width: 54rem) {
+    .intro {
+      grid-template-columns: 3fr 2fr;
+    }
+
+    .purpose {
+      grid-template-columns: 4fr 5fr 5fr;
+    }
+  }
+
   .purpose {
     margin-block-end: var(--space-6);
   }
+
+  dl {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+    margin: 0;
+  }
+
   dt {
     font-weight: 700;
   }
+
   dd {
     margin: var(--space-1) 0 0;
     color: var(--muted-foreground);
   }
+
   dl div {
-    border-top: 1px solid var(--border);
-    padding-top: var(--space-4);
+    border-block-start: 1px solid var(--border);
+    padding-block-start: var(--space-4);
   }
 </style>

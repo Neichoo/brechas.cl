@@ -8,6 +8,10 @@
 
 Iniciativa independiente, gratuita y de código abierto. Estamos preparando el registro. Todavía no publicamos incidentes ni recibimos denuncias.
 
+Desde la portada puedes consultar la metodología, conocer el proyecto y recorrer los listados de brechas y organizaciones, incluso sin JavaScript. Cuando haya fichas públicas, verás las tres más recientes según su fecha de publicación, no la fecha del incidente.
+
+Con fichas disponibles y JavaScript activo, puedes buscar una organización o un incidente. La [búsqueda](docs/busqueda.md) se realiza en tu navegador. Al pasar de la portada al listado, la consulta viaja después de `#` en la dirección. El servidor recibe la solicitud del listado sin ese texto. El sitio no registra ni guarda la consulta, pero puede quedar en el historial del navegador, los marcadores o un enlace compartido. No ingreses datos personales.
+
 ## Visión
 
 Contribuir a un Chile donde las personas puedan conocer cómo se protege su información personal y las organizaciones rindan cuentas sobre su gestión y seguridad.

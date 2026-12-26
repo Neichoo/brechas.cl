@@ -574,6 +574,44 @@ test.each([
 );
 
 test.each([
+	[
+		"contact",
+		"listing.html",
+		'<li data-categories="contact" data-id="contact"></li>',
+	],
+	[
+		"search",
+		"listing.html",
+		'<search></search><a href="/cases/search">Ver</a>',
+	],
+	["hint", "listing.html", '<input aria-describedby="hint" data-id="hint">'],
+	[
+		"contact",
+		"listing.html",
+		'<option value="contact">Ficha retirada</option>',
+	],
+	["search", "detail.html", "<title>search | brechas.cl</title>"],
+	["high", "detail.html", '<meta name="description" content="high">'],
+	["high", "detail.html", '<script>const id="high";</script>'],
+	["contact", "assets/contact.json", "ok"],
+	["high", "index.json", '{"high":{}}'],
+	["contact", "search.tsv", "id\tindex\ncontact\t1"],
+])(
+	"rejects an omitted ID used as data even when it matches a UI token (case %#)",
+	(id, name, text) => {
+		const data = registrySchema.parse({
+			...registry,
+			incidents: [{ ...incident, id }],
+		});
+		const dist = output();
+		add(dist, name, text);
+		expect(() => assertPublicOutput(data, dist)).toThrow(
+			/^Unsafe static output$/,
+		);
+	},
+);
+
+test.each([
 	["nested/outdated-case/index.html", "ok"],
 	["deep/assets/excluded-case.bin", "ok"],
 	["listing.html", `<a href="/cases/${excluded.id}/">Leer más</a>`],

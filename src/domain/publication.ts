@@ -1,4 +1,4 @@
-import { assessRisk, type RiskAssessment } from "./risk.ts";
+import { assessRisk, classifyExposure, type RiskAssessment } from "./risk.ts";
 import type { Incident } from "./schemas/incident.ts";
 import type { Organization } from "./schemas/organization.ts";
 import type { Source } from "./schemas/source.ts";
@@ -16,6 +16,8 @@ export type PublicSource = Pick<
 export type PublicRisk =
 	| Extract<RiskAssessment, { level: "undetermined" }>
 	| (Exclude<RiskAssessment, { level: "undetermined" }> & {
+			harmSourceId: string;
+			exposureSourceIds: string[];
 			explanation: string;
 	  });
 export type PublicIncident = {
@@ -75,15 +77,25 @@ function authorizedCopy(incident: Incident, registry: Registry) {
 			risk: { level: assessment.level, reasons: assessment.reasons },
 		};
 	}
-	if (!publicCopy.riskExplanation) return;
+	if (!publicCopy.riskExplanation || !incident.risk.harm) return;
 	const { level, severity, exposure } = assessment;
+	const exposureSourceIds = new Set<string>();
+	for (const observation of incident.risk.exposure) {
+		if (
+			!observation.otherScenario &&
+			classifyExposure([observation]) === exposure
+		)
+			exposureSourceIds.add(observation.sourceId);
+	}
 	return {
 		publicCopy,
 		citations,
 		risk: {
 			level,
 			severity,
+			harmSourceId: incident.risk.harm.sourceId,
 			exposure,
+			exposureSourceIds: Array.from(exposureSourceIds),
 			explanation: publicCopy.riskExplanation,
 		},
 	};

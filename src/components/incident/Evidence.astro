@@ -39,13 +39,19 @@ const number = new Intl.NumberFormat("es-CL");
   {categories.size === 0 ? (
     <p>Se desconocen las categorías de datos de este escenario.</p>
   ) : (
-    <ul role="list">
-      {Array.from(categories, ([category, evidence]) => (
-        <EvidenceRow {sources} {evidence}>
-          <data value={category}>{categoryLabels[category]}</data>
-        </EvidenceRow>
-      ))}
-    </ul>
+    <>
+      <ul role="list">
+        {Array.from(categories, ([category, evidence]) => (
+          <EvidenceRow {sources} {evidence}>
+            <data value={category}>{categoryLabels[category]}</data>
+          </EvidenceRow>
+        ))}
+      </ul>
+      <p>
+        Una categoría por sí sola no confirma qué datos específicos se
+        comprometieron.
+      </p>
+    </>
   )}
 </section>
 <section>

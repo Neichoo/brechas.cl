@@ -69,7 +69,7 @@ El equipo editorial comprueba qué hechos documenta la fuente de primera mano. S
 
 El equipo comprueba que cada documento esté disponible al momento de la revisión. El esquema solo comprueba que la fecha de publicación sea una fecha válida.
 
-La identidad del documento la establece el equipo editorial, no la dirección web. Conservamos el enlace citado. Solo para detectar tipos incompatibles entre identificadores distintos, comparamos las direcciones con el analizador de URL del navegador, sin consultar la red. En esa comparación omitimos:
+La identidad del documento la establece el equipo editorial, no la dirección web. Conservamos el enlace citado. Comparamos las direcciones con el analizador de URL del navegador, sin consultar la red. Si la misma dirección aparece con identificadores distintos, comprobamos si se declararon tipos de fuente incompatibles o versiones distintas del documento. En esa comparación omitimos:
 
 - Solo en la consulta anterior al fragmento `#`, parámetros habituales de seguimiento (`gclid`, `fbclid`, `msclkid` y `utm_` seguido de letras ASCII, números, `-` o `_`) y campos vacíos entre separadores `&` o al final de la consulta. Un parámetro sin valor, como `id=`, sí se conserva.
 - Anclas de sección que empiezan con una letra, con prefijo opcional de guion bajo o número y separador (`#resolución`, `#_Toc123`, `#2-resolucion`). Admiten letras, tildes, números, puntos, guiones y guiones bajos. Conservamos los fragmentos exclusivamente numéricos porque podrían identificar recursos.
@@ -77,7 +77,7 @@ La identidad del documento la establece el equipo editorial, no la dirección we
 
 Para reconocer nombres de parámetros de seguimiento, anclas simples y referencias de página, los decodificamos una sola vez. No interpretamos `=` ni `&` codificados como separadores. Conservamos los demás parámetros con su orden, repeticiones y codificación, y los fragmentos que seleccionan recursos, como `#/documentos/2` o `#id=2`. La aplicación define el significado de sus parámetros dentro del fragmento, por lo que el editor debe cotejar incluso los que parecen de seguimiento.
 
-Así, citar otra página de un oficio no lo convierte en evidencia original. La comparación no resuelve redirecciones, copias ni versiones. Una aplicación incluso podría usar un ancla simple para seleccionar otro documento. Un editor debe cotejar el contenido, resolver las dudas de identidad y precisar qué hecho respalda o contradice cada fuente.
+Así, citar otra página de un oficio no lo convierte en evidencia original. La comparación de direcciones no sigue redirecciones ni permite saber si dos documentos son copias o si su contenido corresponde a la versión declarada. Una aplicación incluso podría usar un ancla simple para seleccionar otro documento. Un editor debe cotejar el contenido, resolver las dudas de identidad y precisar qué hecho respalda o contradice cada fuente.
 
 **Privacidad de los enlaces.** Antes de incorporar una fuente al repositorio, un editor debe obtener un enlace público sin identificadores de seguimiento. La comparación de direcciones no limpia la cita. Rechazamos credenciales en la dirección y nombres habituales de parámetros de autenticación, sesión o firma temporal, como `access_token`, `X-Access-Token`, `oauth_token_secret`, `sig` y `X-Amz-Signature`.
 

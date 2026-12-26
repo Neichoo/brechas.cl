@@ -20,7 +20,7 @@ test("the preview has a skip target, a single current page and working fragments
 
 test("a layout without destinations does not show empty navigation", async () => {
 	const page = await container.renderToString(SiteLayout, {
-		props: { title: "Prueba", description: "Página de prueba" },
+		props: { title: "Prueba", description: "Página de prueba", links: [] },
 	});
 	expect(page).not.toContain("<nav");
 	expect(page).toContain('name="referrer" content="no-referrer"');

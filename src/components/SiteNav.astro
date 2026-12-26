@@ -5,11 +5,16 @@ interface Props {
 }
 
 const { links, active } = Astro.props;
+
+function current(href: string) {
+  if (active === href) return "page";
+  if (href.endsWith("/") && active?.startsWith(href)) return "location";
+}
 ---
 
 <nav aria-label="Principal">
   {links.map(({ href, label }) => (
-    <a href={href} aria-current={href === active ? "page" : undefined}>
+    <a href={href} aria-current={current(href)}>
       {label}
     </a>
   ))}
@@ -20,6 +25,16 @@ const { links, active } = Astro.props;
     display: flex;
     flex-wrap: wrap;
     column-gap: var(--space-5);
+  }
+
+  @media (max-width: 32rem) {
+    nav {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      inline-size: 100%;
+      column-gap: var(--space-3);
+      justify-items: start;
+    }
   }
 
   a {

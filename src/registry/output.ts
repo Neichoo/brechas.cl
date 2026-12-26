@@ -78,17 +78,43 @@ function routePath(path: string) {
 	return new RegExp(`/${path}(?:/|(?:\\.html)?(?=["'?#<>\\s]|$))`);
 }
 
-// A control's own identifiers and printed fragment examples aren't record IDs.
-// Keep script bodies, links, metadata and data attributes available for inspection.
-function idContexts(html: string) {
+// Ignore only the interface's own attributes and printed fragment examples.
+// Keep scripts, links, metadata and independent ID attributes on the same tag.
+function idContexts(
+	html: string,
+	publicCategories: ReadonlySet<string>,
+	levels: ReadonlySet<string>,
+) {
 	return html.replace(
-		/<script\b[^>]*>.*?<\/script>|<code>#\/[^\s<]+<\/code>|<[a-z][^>]*>/gis,
-		(tag) => {
+		/<script\b[^>]*>.*?<\/script>|<code>#\/[^\s<]+<\/code>|<\/[a-z][\w-]*>|<([a-z][\w-]*)\b[^>]*>/gis,
+		(tag, element) => {
 			if (/^<script\b/i.test(tag)) return tag;
 			if (/^<code>#\//i.test(tag)) return "";
+			// A closing tag is not a path. Preserve the visible text boundary.
+			if (tag.startsWith("</")) return "</>";
 			return tag.replace(
-				/\s(?:id|for|class|role|tabindex)=(["'])[a-z0-9]+\1/gi,
-				"",
+				/\s([\w-]+)=(["'])([a-z0-9]+)\2/gi,
+				(attribute, name, _, value) => {
+					if (
+						/^(id|for|class|role|tabindex|aria-describedby|aria-labelledby)$/i.test(
+							name,
+						)
+					)
+						return "";
+					switch (`${element}:${name}`) {
+						case "input:type":
+						case "button:type":
+							return "";
+						case "li:data-categories":
+						case "option:value":
+						case "data:value":
+							return publicCategories.has(value) ? "" : attribute;
+						case "span:data-risk":
+							return levels.has(value) ? "" : attribute;
+						default:
+							return attribute;
+					}
+				},
 			);
 		},
 	);
@@ -109,7 +135,7 @@ function contains(text: string, marker: string, incidentId: boolean) {
 			text === marker ||
 			text.startsWith(`${marker}.`) ||
 			text.includes(`>${marker}<`) ||
-			text.includes(`<title>${marker} | brechas.cl</title>`) ||
+			text.includes(`<title>${marker} | brechas.cl</`) ||
 			text.includes(`/${marker}/`) ||
 			new RegExp(`["']${marker}["'](?!\\s*:)`).test(text)
 		);
@@ -248,6 +274,14 @@ function inspect(registry: Registry, dist: string) {
 			.filter((name) => /^\p{L}+$/u.test(name)),
 	);
 	const omitted = omittedMarkers(registry, projected);
+	const publicCategories = new Set<string>(
+		projected.incidents.flatMap(({ dataCategories }) =>
+			dataCategories.map(({ category }) => category),
+		),
+	);
+	const levels = new Set<string>(
+		projected.incidents.map(({ risk }) => risk.level),
+	);
 	function check(text: string, pageDirectory?: string) {
 		if (internalField.test(text) || internalKey.test(text)) {
 			throw new Error("Unsafe static output");
@@ -269,7 +303,7 @@ function inspect(registry: Registry, dist: string) {
 			for (const complete of overlaps)
 				candidate = candidate.replaceAll(complete, "\uFFFC");
 			if (pageDirectory && isId && simple.test(marker))
-				candidate = idContexts(candidate);
+				candidate = idContexts(candidate, publicCategories, levels);
 			if (
 				contains(candidate, marker, incidents.has(marker)) ||
 				(singleWordNames.has(marker) && mentionsName(candidate, marker))

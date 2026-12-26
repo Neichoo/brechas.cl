@@ -213,6 +213,7 @@ test.each([
 		"page.html",
 		'<meta name="description" content = "Incidente de Nublaficticia">',
 	],
+	["page.html", '<meta name="description" content=Nublaficticia>'],
 	[
 		"page.html",
 		'<meta property="og:title" content="Incidente de Nublaficticia">',
@@ -243,6 +244,7 @@ test.each([
 
 test("does not treat partial names or code identifiers as organization mentions", () => {
 	const dist = output();
+	add(dist, "index.html", '<meta name="description" content=Nublaficticias>');
 	add(
 		dist,
 		"page.html",
@@ -311,6 +313,7 @@ test.each([
 	[`brechas/${organization.id}/index.html`, "ok"],
 	[`brechas/${organization.id}.html`, "ok"],
 	["index.html", `<a href="/brechas/${organization.id}/">Ver</a>`],
+	["index.html", `<a href="brechas/${organization.id}/">Ver</a>`],
 	["index.html", `<a href="/brechas/${organization.id}">Ver</a>`],
 	["index.html", `<a href="/brechas/${organization.id}#fuentes">Ver</a>`],
 	["index.json", JSON.stringify({ url: `/brechas/${organization.id}/` })],
@@ -340,6 +343,90 @@ test.each([
 			`brechas/${current.id}/index.html`,
 			`<a href="/organizaciones/${organization.id}/">Ver</a><a href="/brechas/${organization.id}-otra">Otra</a>`,
 		);
+		assertPublicOutput(snapshot, dist);
+		add(dist, file, text);
+		expect(() => assertPublicOutput(snapshot, dist)).toThrow(
+			/^Unsafe static output$/,
+		);
+	},
+);
+
+test.each([
+	["brechas", "other-case"],
+	["organizaciones", "other-group"],
+])(
+	"allows an omitted ID only inside its complete projected external citation (case %#)",
+	(collection, id) => {
+		const url = `https://synthetic.test/${collection}/${id}/`;
+		const data = registrySchema.parse({
+			organizations: [organization, { ...organization, id: "other-group" }],
+			sources: [{ ...original, url }, registry.sources[1]],
+			incidents: [
+				{ ...incident, publicCopy },
+				{ ...incident, id: "other-case" },
+			],
+		});
+		data.incidents[0] = syntheticAuthorization(data.incidents[0], data);
+		const dist = output();
+		add(dist, "index.html", `<a href="${url}">Fuente</a>`);
+		add(dist, "sources.json", JSON.stringify({ url }));
+		assertPublicOutput(data, dist);
+		add(dist, "sources.json", JSON.stringify({ url, id }));
+		expect(() => assertPublicOutput(data, dist)).toThrow(
+			/^Unsafe static output$/,
+		);
+	},
+);
+
+test("an external citation with a withdrawn path does not authorize a local route", () => {
+	const path = `/brechas/${organization.id}/`;
+	const external = `https://synthetic.test${path}`;
+	const local = `https://brechas.cl${path}`;
+	const data = registrySchema.parse({
+		...registry,
+		sources: [
+			{ ...original, url: external },
+			{ ...registry.sources[1], url: local },
+		],
+		incidents: [incident.id, organization.id].map((id) => ({
+			...incident,
+			id,
+			publicCopy,
+		})),
+	});
+	const [published, withdrawn] = data.incidents.map((item) =>
+		syntheticAuthorization(item, data),
+	);
+	data.incidents = [published, withdraw(withdrawn)];
+	const dist = output();
+	const citation = `<a href="${external}">Fuente</a>`;
+	add(dist, "index.html", citation);
+	add(dist, "sources.json", JSON.stringify({ url: external }));
+	assertPublicOutput(data, dist);
+	for (const url of [path, local, `${external}extra`]) {
+		add(dist, "index.html", `${citation}<a href="${url}">Ver</a>`);
+		expect(() => assertPublicOutput(data, dist)).toThrow(
+			/^Unsafe static output$/,
+		);
+	}
+});
+
+test.each([
+	[`organizaciones/${current.id}/index.html`, "ok"],
+	[`organizaciones/${current.id}.html`, "ok"],
+	["index.html", `<a href="/organizaciones/${current.id}/">Ver</a>`],
+	["index.html", `<a href="organizaciones/${current.id}/">Ver</a>`],
+])(
+	"rejects an omitted profile route even when its ID remains public as an incident (case %#)",
+	(file, text) => {
+		const snapshot = registrySchema.parse({
+			...registry,
+			incidents: [current],
+			organizations: [organization, { ...organization, id: current.id }],
+		});
+		const dist = output();
+		add(dist, `brechas/${current.id}/index.html`, current.id);
+		add(dist, "index.html", `<a href="/brechas/${current.id}/">Ver</a>`);
 		assertPublicOutput(snapshot, dist);
 		add(dist, file, text);
 		expect(() => assertPublicOutput(snapshot, dist)).toThrow(

@@ -9,8 +9,10 @@ import { getPublicRegistry } from "../../registry/public";
 
 const { incidents, organizations } = await getPublicRegistry();
 const directory = labelOrganizations(organizations);
-const sectors = [...new Set(organizations.map(({ sector }) => sector))].sort(
-  new Intl.Collator("es-CL").compare,
+const sectors = new Map(
+  [...new Set(organizations.map(({ sector }) => sector.normalize()))]
+    .sort(new Intl.Collator("es-CL").compare)
+    .map((label, index) => [label, `s:${index}`]),
 );
 const categories = new Set(
   incidents.flatMap(({ dataCategories }) =>
@@ -37,7 +39,7 @@ const description =
             return (
               <li
                 data-sectors={linked
-                  .map(({ sector }) => sectors.indexOf(sector))
+                  .map(({ sector }) => sectors.get(sector.normalize()))
                   .join(" ")}
                 data-categories={incident.dataCategories
                   .map(({ category }) => category)

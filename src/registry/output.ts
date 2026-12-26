@@ -211,13 +211,16 @@ function inspect(registry: Registry, dist: string) {
 		["organizaciones", omittedIds("organizations")],
 	] as const;
 	const omittedRoutes = collections.flatMap(([path, ids]) =>
-		Array.from(ids, (id) => routePath(`${path}/${id}`)),
+		Array.from(ids, (id) => ({
+			route: routePath(`${path}/${id}`),
+			relative: new RegExp(`\\shref="${path}/${id}/"`),
+		})),
 	);
 	// Only a complete external citation in JSON or an Astro attribute explains a matching path.
 	const citations = new Set<string>();
 	for (const { url } of projected.sources) {
 		if (new URL(url).origin === "https://brechas.cl") continue;
-		if (!omittedRoutes.some((route) => route.test(url))) continue;
+		if (!omittedRoutes.some(({ route }) => route.test(url))) continue;
 		citations.add(JSON.stringify(url));
 		citations.add(
 			`"${url.replaceAll("&", "&amp;").replaceAll('"', "&quot;")}"`,
@@ -229,18 +232,24 @@ function inspect(registry: Registry, dist: string) {
 			.filter((name) => /^\p{L}+$/u.test(name)),
 	);
 	const omitted = omittedMarkers(registry, projected);
-	function check(text: string) {
+	function check(text: string, rootPage = false) {
 		if (internalField.test(text) || internalKey.test(text)) {
 			throw new Error("Unsafe static output");
 		}
 		let links = text;
 		for (const citation of citations) links = links.replaceAll(citation, '""');
-		if (omittedRoutes.some((route) => route.test(links)))
+		if (
+			omittedRoutes.some(
+				({ route, relative }) =>
+					route.test(links) || (rootPage && relative.test(links)),
+			)
+		)
 			throw new Error("Unsafe static output");
 		for (const [marker, overlaps] of omitted) {
 			if (!text.includes(marker)) continue;
+			const isId = collections.some(([, ids]) => ids.has(marker));
 			// Keep JSON strings valid while masking complete occurrences for this marker.
-			let candidate = maskCategory(text, marker);
+			let candidate = maskCategory(isId ? links : text, marker);
 			for (const complete of overlaps)
 				candidate = candidate.replaceAll(complete, "\uFFFC");
 			if (
@@ -269,7 +278,8 @@ function inspect(registry: Registry, dist: string) {
 			if (file.isDirectory()) scan(path);
 			else if (file.isFile()) {
 				const text = readFileSync(path, "utf8");
-				check(text);
+				const rootPage = directory === dist && file.name.endsWith(".html");
+				check(text, rootPage);
 				// Astro's define:vars escapes '<' in inline JSON.
 				const decoded = text
 					.replace(/\\u003[cC]/g, "<")
@@ -278,7 +288,7 @@ function inspect(registry: Registry, dist: string) {
 					.replaceAll("&lt;", "<")
 					.replaceAll("&gt;", ">")
 					.replaceAll("&amp;", "&");
-				if (decoded !== text) check(decoded);
+				if (decoded !== text) check(decoded, rootPage);
 				files++;
 			} else throw new Error("Unexpected output type");
 		}

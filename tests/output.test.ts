@@ -313,6 +313,7 @@ test.each([
 	[`brechas/${organization.id}/index.html`, "ok"],
 	[`brechas/${organization.id}.html`, "ok"],
 	["index.html", `<a href="/brechas/${organization.id}/">Ver</a>`],
+	["index.html", `<a href="brechas/${organization.id}/">Ver</a>`],
 	["index.html", `<a href="/brechas/${organization.id}">Ver</a>`],
 	["index.html", `<a href="/brechas/${organization.id}#fuentes">Ver</a>`],
 	["index.json", JSON.stringify({ url: `/brechas/${organization.id}/` })],
@@ -345,6 +346,33 @@ test.each([
 		assertPublicOutput(snapshot, dist);
 		add(dist, file, text);
 		expect(() => assertPublicOutput(snapshot, dist)).toThrow(
+			/^Unsafe static output$/,
+		);
+	},
+);
+
+test.each([
+	["brechas", "other-case"],
+	["organizaciones", "other-group"],
+])(
+	"allows an omitted ID only inside its complete projected external citation (case %#)",
+	(collection, id) => {
+		const url = `https://synthetic.test/${collection}/${id}/`;
+		const data = registrySchema.parse({
+			organizations: [organization, { ...organization, id: "other-group" }],
+			sources: [{ ...original, url }, registry.sources[1]],
+			incidents: [
+				{ ...incident, publicCopy },
+				{ ...incident, id: "other-case" },
+			],
+		});
+		data.incidents[0] = syntheticAuthorization(data.incidents[0], data);
+		const dist = output();
+		add(dist, "index.html", `<a href="${url}">Fuente</a>`);
+		add(dist, "sources.json", JSON.stringify({ url }));
+		assertPublicOutput(data, dist);
+		add(dist, "sources.json", JSON.stringify({ url, id }));
+		expect(() => assertPublicOutput(data, dist)).toThrow(
 			/^Unsafe static output$/,
 		);
 	},
@@ -387,6 +415,7 @@ test.each([
 	[`organizaciones/${current.id}/index.html`, "ok"],
 	[`organizaciones/${current.id}.html`, "ok"],
 	["index.html", `<a href="/organizaciones/${current.id}/">Ver</a>`],
+	["index.html", `<a href="organizaciones/${current.id}/">Ver</a>`],
 ])(
 	"rejects an omitted profile route even when its ID remains public as an incident (case %#)",
 	(file, text) => {

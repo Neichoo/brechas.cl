@@ -14,11 +14,13 @@ import { join, resolve } from "node:path";
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import { assert, expect, onTestFinished, test } from "vitest";
 import { projectPublicRegistry } from "../src/domain/publication";
+import { registrySchema } from "../src/domain/validation";
 import IncidentPage from "../src/pages/brechas/[slug].astro";
 import { loadRegistry } from "../src/registry/load";
 import { assertPublicOutput } from "../src/registry/output";
 import {
 	incident,
+	original,
 	publicCopy,
 	registry,
 	syntheticAuthorization,
@@ -90,6 +92,73 @@ test("the inspector accepts a quoted public page title but rejects its omitted p
 		/^Unsafe static output$/,
 	);
 });
+
+test.each(["Comunicado oficial de O", "Datos de cuenta"])(
+	"a retained citation and its category label do not republish a withdrawn title (case %#)",
+	async (omitted) => {
+		const title = `Comunicado oficial de O'Higgins & Región: "versión revisada"`;
+		const data = registrySchema.parse({
+			...registry,
+			incidents: [
+				{ ...incident, publicCopy },
+				{
+					...incident,
+					publicCopy,
+					id: "previous-case",
+					evidence: incident.evidence.map((item) => ({
+						...item,
+						sourceId: "previous-notice",
+					})),
+				},
+			],
+			sources: [
+				{ ...original, title },
+				registry.sources[1],
+				{
+					...original,
+					id: "previous-notice",
+					title: omitted,
+					url: "https://synthetic.test/previous",
+				},
+			],
+		});
+		const [current, withdrawn] = data.incidents.map((item) =>
+			syntheticAuthorization(item, data),
+		);
+		data.incidents = [
+			current,
+			{
+				...withdrawn,
+				publicationDecision: {
+					decision: "withdrawn",
+					withdrawnBy: "synthetic-publisher",
+					withdrawnOn: "2026-01-23",
+					rationale: "Synthetic withdrawal.",
+					revision: withdrawn.publicationDecision.revision,
+				},
+			},
+		];
+		const snapshot = registrySchema.parse(data);
+		const { incidents, organizations, sources } =
+			projectPublicRegistry(snapshot);
+		const html = await container.renderToString(IncidentPage, {
+			props: { incident: incidents[0], organizations, sources },
+		});
+		expect(html).toContain(
+			`aria-label="Fuente 2: Comunicado oficial de O'Higgins &amp; Región: &quot;versión revisada&quot;"`,
+		);
+		expect(html).toContain("Datos de cuenta");
+		const dist = mkdtempSync(join(tmpdir(), "brechas-citation-"));
+		onTestFinished(() => rmSync(dist, { recursive: true, force: true }));
+		const path = join(dist, "index.html");
+		writeFileSync(path, html);
+		assertPublicOutput(snapshot, dist);
+		writeFileSync(path, `${html}<cite>${omitted}</cite>`);
+		expect(() => assertPublicOutput(snapshot, dist)).toThrow(
+			/^Unsafe static output$/,
+		);
+	},
+);
 
 test("both verified facts and the assessed data categories point to the original report, not the secondary article", async () => {
 	const { html, text } = await render("demo-acceso");
@@ -227,6 +296,37 @@ test("only current public incidents have static detail pages, even after a cache
 		);
 		expect(html).not.toMatch(
 			/demo-pendiente|demo-interno|editorialReview|privacyReview|publicationDecision|documentVersion|rationale|revision|[a-f0-9]{64}/,
+		);
+		if (slug !== "demo-acceso" && slug !== "demo-permisos") continue;
+		const item = data.incidents.find(({ id }) => id === slug);
+		assert(item?.publicCopy);
+		expect(html).toContain(
+			`<title>${item.publicCopy.title} | brechas.cl</title>`,
+		);
+		expect(html).toContain(
+			`<meta name="description" content="${item.summary}"`,
+		);
+
+		// Both cite the report, but only the account breach involves Órbita and the article.
+		const organizations = html.match(
+			/Organizaciones vinculadas([\s\S]*?)<\/ul>/,
+		);
+		assert(organizations);
+		expect(
+			organizations[1]
+				.replace(/<[^>]+>/g, " ")
+				.trim()
+				.replace(/\s+/g, " "),
+		).toBe(
+			slug === "demo-acceso"
+				? "Núbula Ficticia Órbita Ficticia"
+				: "Núbula Ficticia",
+		);
+		const citations = [
+			...html.matchAll(/href="https:\/\/demo\.example\/([^"]+)"/g),
+		];
+		expect(citations.map(([, path]) => path).sort()).toEqual(
+			slug === "demo-acceso" ? ["informe", "noticia"] : ["informe"],
 		);
 	}
 	const report = data.sources.find(({ id }) => id === "demo-informe");

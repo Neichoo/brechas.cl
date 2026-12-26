@@ -147,6 +147,56 @@ test("allows projected and shared information, ordinary words and partial ID mat
 	assertPublicOutput(mixed, dist);
 });
 
+test("a geographic label is not an organization name and cannot authorize one", () => {
+	const name = "América Latina";
+	const data = registrySchema.parse({
+		...registry,
+		incidents: [
+			{
+				...incident,
+				publicCopy,
+				figures: [{ ...incident.figures[0], scope: { kind: "other", name } }],
+			},
+		],
+	});
+	const dist = output();
+	add(dist, "metodologia/index.html", `<p>Ejemplo sintético en ${name}.</p>`);
+	const authorized = syntheticAuthorization(data.incidents[0], data);
+	data.incidents = [withdraw(authorized)];
+	assertPublicOutput(data, dist);
+	data.organizations.push({ ...organization, id: "other-group", name });
+	expect(() => assertPublicOutput(data, dist)).toThrow(
+		/^Unsafe static output$/,
+	);
+	data.incidents = [authorized];
+	expect(projectPublicRegistry(data).incidents).toHaveLength(1);
+	expect(() => assertPublicOutput(data, dist)).toThrow(
+		/^Unsafe static output$/,
+	);
+});
+
+test("only a matching category option can display a label shared with an omitted source title", () => {
+	const title = "Datos de contacto";
+	const data = registrySchema.parse({
+		...registry,
+		sources: [{ ...original, title }, ...registry.sources.slice(1)],
+	});
+	const dist = output();
+	const filter = `<select><option value="contact">${title}</option></select>`;
+	add(dist, "index.html", filter);
+	assertPublicOutput(data, dist);
+	for (const extra of [
+		`<option value="account">${title}</option>`,
+		`<data value="contact">${title} y otros</data>`,
+		`<cite>${title}</cite>`,
+	]) {
+		add(dist, "index.html", filter + extra);
+		expect(() => assertPublicOutput(data, dist)).toThrow(
+			/^Unsafe static output$/,
+		);
+	}
+});
+
 const pendingName = registrySchema.parse({
 	...registry,
 	organizations: [{ ...organization, name: "Nublaficticia" }],
@@ -158,10 +208,18 @@ test.each([
 		"page.html",
 		'<meta property="og:title" content="Incidente de Nublaficticia">',
 	],
+	[
+		"page.html",
+		'<meta name="description" content="Informe público\nIncidente de Nublaficticia">',
+	],
 	["index.json", '{"title":"Incidente de Nublaficticia"}'],
 	[
 		"page.html",
 		'<script type="application/ld+json">{"headline":"Incidente de Nublaficticia"}</script>',
+	],
+	[
+		"page.html",
+		'<script type=application/ld+json>{"headline":"Incidente de Nublaficticia"}</script>',
 	],
 ])(
 	"rejects an omitted organization named in public text (case %#)",
@@ -183,8 +241,26 @@ test("does not treat partial names or code identifiers as organization mentions"
 	);
 	add(dist, "app.js", "const Nublaficticia = 2;");
 	add(dist, "index.json", '{"Nublaficticia":"Incidente de Nublaficticias"}');
+	add(
+		dist,
+		"metadata.html",
+		'<script type=application/ld+json>{"Nublaficticia":true}</script>',
+	);
 	assertPublicOutput(pendingName, dist);
 });
+
+function withdraw(item: ReturnType<typeof syntheticAuthorization>) {
+	return {
+		...item,
+		publicationDecision: {
+			decision: "withdrawn" as const,
+			withdrawnBy: "synthetic-publisher",
+			withdrawnOn: "2026-01-23",
+			rationale: "Synthetic withdrawal.",
+			revision: item.publicationDecision.revision,
+		},
+	};
+}
 
 test("rejects a withdrawn one-word page title with the site suffix but allows it in prose", () => {
 	const title = "Comunicadosintético";
@@ -207,19 +283,7 @@ test("rejects a withdrawn one-word page title with the site suffix but allows it
 	);
 	const snapshot = registrySchema.parse({
 		...data,
-		incidents: [
-			published,
-			{
-				...withdrawn,
-				publicationDecision: {
-					decision: "withdrawn",
-					withdrawnBy: "synthetic-publisher",
-					withdrawnOn: "2026-01-23",
-					rationale: "Synthetic withdrawal.",
-					revision: withdrawn.publicationDecision.revision,
-				},
-			},
-		],
+		incidents: [published, withdraw(withdrawn)],
 	});
 	const dist = output();
 	add(
@@ -233,6 +297,39 @@ test("rejects a withdrawn one-word page title with the site suffix but allows it
 		/^Unsafe static output$/,
 	);
 });
+
+test.each([
+	[`brechas/${organization.id}/index.html`, "ok"],
+	["index.html", `<a href="/brechas/${organization.id}/">Ver</a>`],
+	["index.json", JSON.stringify({ url: `/brechas/${organization.id}/` })],
+])(
+	"rejects a withdrawn incident route even when its ID remains public as an organization (case %#)",
+	(file, text) => {
+		const data = registrySchema.parse({
+			...registry,
+			incidents: [{ ...incident, id: organization.id, publicCopy }],
+		});
+		const snapshot = registrySchema.parse({
+			...registry,
+			incidents: [
+				current,
+				withdraw(syntheticAuthorization(data.incidents[0], data)),
+			],
+		});
+		const dist = output();
+		add(dist, `organizaciones/${organization.id}/index.html`, organization.id);
+		add(
+			dist,
+			`brechas/${current.id}/index.html`,
+			`<a href="/organizaciones/${organization.id}/">Ver</a>`,
+		);
+		assertPublicOutput(snapshot, dist);
+		add(dist, file, text);
+		expect(() => assertPublicOutput(snapshot, dist)).toThrow(
+			/^Unsafe static output$/,
+		);
+	},
+);
 
 test.each([
 	"Nublaficticia",

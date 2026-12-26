@@ -7,7 +7,7 @@ import SearchField from "../ui/SearchField.astro";
 import { resultCount } from "./filters";
 
 interface Props {
-  sectors: string[];
+  sectors: Map<string, string>;
   categories: Set<keyof typeof categoryLabels>;
   count: number;
 }
@@ -34,8 +34,8 @@ const sortedCategories = [...categories].sort((a, b) =>
   </div>
   <FilterSelect id="sector" label="Sector" autocomplete="off">
     <option value="">Todos</option>
-    {sectors.map((sector, index) => (
-      <option value={index}>{sector}</option>
+    {[...sectors].map(([sector, token]) => (
+      <option value={token}>{sector}</option>
     ))}
   </FilterSelect>
   <FilterSelect id="risk" label="Riesgo para las personas" autocomplete="off">
@@ -158,7 +158,10 @@ const sortedCategories = [...categories].sort((a, b) =>
       query.focus();
     });
     window.addEventListener("hashchange", () => {
-      if (!location.hash || location.hash.startsWith("#q=")) loadQuery();
+      if (location.hash && !location.hash.startsWith("#q=")) return;
+      const focusedLink = results.querySelector("a:focus");
+      loadQuery();
+      if (focusedLink?.closest("li[hidden]")) query.focus();
     });
     loadQuery();
     controls.hidden = false;

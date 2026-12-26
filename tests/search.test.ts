@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { assert, expect, test } from "vitest";
 import { matches, queryFromHash } from "../src/components/search/filters";
@@ -151,6 +151,58 @@ test("separate results distinguish public namesakes and show only the linked org
 		expect(result).toContain(label);
 		expect(result?.match(/Red Ficticia/g)).toHaveLength(1);
 	}
+}, 60_000);
+
+test("withdrawing a numeric incident keeps one working option for canonically equivalent sectors", () => {
+	const { dist, build } = createAstroSite();
+	const organizations = [
+		{ ...organization, id: "tienda", sector: "Comercio" },
+		{ ...organization, id: "norte", sector: "Educación" },
+		{ ...organization, id: "sur", sector: "Educacio\u0301n" },
+	];
+	const data = registrySchema.parse({
+		organizations,
+		sources,
+		incidents: ["tienda", "norte", "sur", "1"].map((id) => ({
+			...incident,
+			publicCopy,
+			id,
+			organizationIds: [id === "1" ? "tienda" : id],
+		})),
+	});
+	data.incidents = data.incidents.map((item) =>
+		syntheticAuthorization(item, data),
+	);
+	build(data);
+	const path = join(dist, "brechas", "1");
+	expect(existsSync(join(path, "index.html"))).toBe(true);
+	expect(listing(dist)).toContain('href="/brechas/1/"');
+
+	const numeric = data.incidents.find(({ id }) => id === "1");
+	assert(numeric?.publicationDecision?.decision === "authorized");
+	numeric.publicationDecision = {
+		decision: "withdrawn",
+		withdrawnBy: "synthetic-publisher",
+		withdrawnOn: "2026-01-23",
+		rationale: "Synthetic withdrawal.",
+		revision: numeric.publicationDecision.revision,
+	};
+	build(data);
+	expect(existsSync(path)).toBe(false);
+	const html = listing(dist);
+	expect(html).not.toContain('href="/brechas/1/"');
+	expect(html.normalize().match(/>Educación<\/option>/g)).toHaveLength(1);
+	const option = html.match(
+		/<option\b[^>]*value="([^"]+)"[^>]*>Educación<\/option>/,
+	);
+	assert(option);
+	const results = html.match(/<li\b[^>]*data-sectors=.*?<\/li>/gs) ?? [];
+	const selected = results.filter((row) =>
+		row.includes(`data-sectors="${option[1]}"`),
+	);
+	expect(selected).toHaveLength(2);
+	expect(selected.join("")).toContain('href="/brechas/norte/"');
+	expect(selected.join("")).toContain('href="/brechas/sur/"');
 }, 60_000);
 
 test("filter options and results follow a shared source change and a withdrawal", () => {

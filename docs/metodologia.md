@@ -51,7 +51,7 @@ Si el escenario elegido da riesgo bajo y hay otro con exposición posible o conf
 
 **Ejemplo sintético:** si la consecuencia previsible es tener que recuperar una cuenta, la gravedad es considerable. Con una vía de acceso documentada, el riesgo es medio. Si se acredita acceso no autorizado a los datos utilizables, sube a alto. Si solo se sabe que hubo una brecha, sin antecedentes sobre la vía de acceso, es indeterminado.
 
-## Qué casos consideramos
+## Qué casos consideramos en Chile
 
 Consideramos brecha de datos personales la pérdida, destrucción, alteración, divulgación o acceso no autorizado a esos datos a raíz de un incidente de seguridad. Exigimos evidencia de dos hechos distintos: que ocurrió la brecha y que afectó a personas en Chile. La sede de la organización no prueba ni descarta el vínculo. Aplicamos la misma regla a entidades públicas y privadas.
 
@@ -108,6 +108,8 @@ Aplicamos estas reglas en orden:
 Ni la exposición confirmada ni una afirmación de impacto local reemplazan la evidencia de la brecha. El nivel de riesgo no determina la verificación.
 
 La decisión editorial solo rige para la versión revisada. Si cambia la huella de la ficha, que incluye las organizaciones vinculadas y las fuentes citadas, la revisión queda pendiente. El equipo debe [comprobar los cambios y registrar la decisión sobre la nueva versión](registro.md#cómo-registrar-o-renovar-la-revisión-editorial).
+
+## Privacidad y autorización para publicar
 
 La verificación no autoriza la publicación. Antes de publicar, un editor debe revisar las fuentes, la evaluación de riesgo y la posibilidad de identificar personas incluso por combinación de datos. Omitimos identidades, muestras, credenciales y enlaces a filtraciones. Si no podemos proteger a las personas, detenemos la publicación.
 

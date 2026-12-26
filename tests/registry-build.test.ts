@@ -168,6 +168,7 @@ function project(probe?: "editorial" | "public") {
 		"package.json",
 		"tsconfig.json",
 		"src",
+		"docs/metodologia.md",
 	]) {
 		cpSync(path, join(root, path), {
 			recursive: true,

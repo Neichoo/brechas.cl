@@ -4,21 +4,25 @@ import RiskAssessment from "../../components/incident/RiskAssessment.astro";
 import Sources from "../../components/incident/Sources.astro";
 import VerificationStatus from "../../components/ui/VerificationStatus.astro";
 import SiteLayout from "../../layouts/SiteLayout.astro";
-import { formatDate } from "../../registry/presentation";
+import {
+  formatDate,
+  labelOrganizations,
+  type OrganizationPresentation,
+} from "../../registry/presentation";
 import {
   getPublicRegistry,
   type PublicIncident,
-  type PublicOrganization,
   type PublicSource,
 } from "../../registry/public";
 
 export async function getStaticPaths() {
   const { incidents, organizations, sources } = await getPublicRegistry();
+  const directory = labelOrganizations(organizations);
   return incidents.map((incident) => ({
     params: { slug: incident.id },
     props: {
       incident,
-      organizations: organizations.filter(({ id }) =>
+      organizations: directory.filter(({ id }) =>
         incident.organizationIds.includes(id),
       ),
       sources: sources.filter(({ id }) => incident.sourceIds.includes(id)),
@@ -28,7 +32,7 @@ export async function getStaticPaths() {
 
 interface Props {
   incident: PublicIncident;
-  organizations: PublicOrganization[];
+  organizations: OrganizationPresentation[];
   sources: PublicSource[];
 }
 
@@ -58,7 +62,7 @@ const { incident, organizations, sources } = Astro.props;
           {organizations.map((organization) => (
             <li>
               <a href={`/organizaciones/${organization.id}/`}>
-                {organization.name}
+                {organization.displayName ?? organization.name}
               </a>
             </li>
           ))}

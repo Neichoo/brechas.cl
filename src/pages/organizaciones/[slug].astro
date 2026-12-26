@@ -4,20 +4,21 @@ import Facts from "../../components/organization/Facts.astro";
 import EditorialList from "../../components/ui/EditorialList.astro";
 import SiteLayout from "../../layouts/SiteLayout.astro";
 import {
-  getPublicRegistry,
-  type PublicIncident,
-  type PublicOrganization,
-} from "../../registry/public";
+  labelOrganizations,
+  type OrganizationPresentation,
+} from "../../registry/presentation";
+import { getPublicRegistry, type PublicIncident } from "../../registry/public";
 
 export async function getStaticPaths() {
   const { organizations, incidents } = await getPublicRegistry();
+  const directory = labelOrganizations(organizations);
   const entries = incidents.map((incident) => ({
     incident,
-    organizations: organizations.filter(({ id }) =>
+    organizations: directory.filter(({ id }) =>
       incident.organizationIds.includes(id),
     ),
   }));
-  return organizations.map((organization) => ({
+  return directory.map((organization) => ({
     params: { slug: organization.id },
     props: {
       organization,
@@ -29,19 +30,23 @@ export async function getStaticPaths() {
 }
 
 interface Props {
-  organization: PublicOrganization;
-  history: { incident: PublicIncident; organizations: PublicOrganization[] }[];
+  organization: OrganizationPresentation;
+  history: {
+    incident: PublicIncident;
+    organizations: OrganizationPresentation[];
+  }[];
 }
 
 const { organization, history } = Astro.props;
-const description = `Incidentes vinculados a ${organization.name} con impacto documentado en personas en Chile.`;
+const title = organization.displayName ?? organization.name;
+const description = `Incidentes vinculados a ${title} con impacto documentado en personas en Chile.`;
 ---
 
-<SiteLayout title={organization.name} {description}>
+<SiteLayout {title} {description}>
   <p class="kicker">
     <a href="/organizaciones/">Directorio de organizaciones</a>
   </p>
-  <h1>{organization.name}</h1>
+  <h1>{title}</h1>
   <Facts {organization} />
   <section>
     <h2>Incidentes vinculados</h2>

@@ -1,4 +1,4 @@
-import type { PublicIncident } from "./public";
+import type { PublicIncident, PublicOrganization } from "./public";
 
 const date = new Intl.DateTimeFormat("es-CL", {
 	dateStyle: "long",
@@ -7,6 +7,33 @@ const date = new Intl.DateTimeFormat("es-CL", {
 
 export function formatDate(iso: string) {
 	return date.format(new Date(iso));
+}
+
+export type OrganizationPresentation = PublicOrganization & {
+	displayName?: string;
+};
+
+// Label the full public directory before selecting an incident's organizations.
+export function labelOrganizations(
+	organizations: readonly PublicOrganization[],
+) {
+	const key = (text: string) => text.normalize().replace(/\s+/g, " ");
+	const byName = Map.groupBy(organizations, ({ name }) => key(name));
+	return organizations.map((organization) => {
+		const { name } = organization;
+		let matches = byName.get(key(name)) ?? [];
+		const qualifier: string[] = [];
+		for (const field of ["country", "sector", "id"] as const) {
+			if (matches.length < 2) break;
+			const value = organization[field];
+			qualifier.push(value);
+			matches = matches.filter((other) => key(other[field]) === key(value));
+		}
+		const displayName = qualifier.length
+			? `${name} (${qualifier.join(", ")})`
+			: name;
+		return { ...organization, displayName };
+	});
 }
 
 export const categoryLabels = {

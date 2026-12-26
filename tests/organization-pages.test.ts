@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { assert, expect, test } from "vitest";
 import { registrySchema } from "../src/domain/validation";
 import { loadRegistry } from "../src/registry/load";
+import { labelOrganizations } from "../src/registry/presentation";
 import {
 	incident,
 	organization,
@@ -17,6 +18,14 @@ const demo = new URL("./fixtures/demo.json", import.meta.url);
 function page(dist: string, path: string) {
 	const html = readFileSync(join(dist, path, "index.html"), "utf8");
 	return { html, text: html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ") };
+}
+
+function organizationLinks(dist: string, path: string) {
+	return [
+		...page(dist, path).html.matchAll(
+			/<a\b[^>]*href="\/organizaciones\/([^/]+)\/"[^>]*>([^<]+)<\/a>/g,
+		),
+	].map(([, slug, label]) => [slug, label.trim()]);
 }
 
 test("an empty registry publishes only the directory and explains the limits of coverage", () => {
@@ -63,6 +72,114 @@ test("the directory links each published organization once in Chilean name order
 	expect(html).not.toMatch(
 		/demo-pendiente|Red Ficticia Pendiente|demo-interno|synthetic-privacy/,
 	);
+}, 60_000);
+
+test("labels distinguish names that render alike without rewriting the public names", () => {
+	const first = {
+		...organization,
+		id: "a",
+		name: "Red Ficticia",
+		country: "Chile",
+	};
+	const second = {
+		...organization,
+		id: "b",
+		name: "Red  Ficticia",
+		country: "Uruguay",
+	};
+	const labels = labelOrganizations([first, second]);
+	expect(labels[0]).toMatchObject({
+		name: "Red Ficticia",
+		displayName: "Red Ficticia (Chile)",
+	});
+	expect(labels[1]).toMatchObject({
+		name: "Red  Ficticia",
+		displayName: "Red  Ficticia (Uruguay)",
+	});
+});
+
+test("public homonyms keep distinct links, metadata and histories even for their separate cases", () => {
+	const { dist, build } = createAstroSite();
+	const data = registrySchema.parse({
+		organizations: [
+			{ ...organization, id: "norte", name: "Red Ficticia", country: "Chile" },
+			{ ...organization, id: "sur", name: "Red Ficticia", country: "Uruguay" },
+		],
+		sources,
+		incidents: [
+			{ id: "shared", organizationIds: ["norte", "sur"] },
+			{ id: "solo-norte", organizationIds: ["norte"] },
+			{ id: "solo-sur", organizationIds: ["sur"] },
+		].map((item) => ({ ...incident, publicCopy, ...item })),
+	});
+	data.incidents = data.incidents.map((item) =>
+		syntheticAuthorization(item, data),
+	);
+	build(data);
+
+	const labels = [
+		["norte", "Red Ficticia (Chile)"],
+		["sur", "Red Ficticia (Uruguay)"],
+	];
+	expect(organizationLinks(dist, "organizaciones")).toEqual(labels);
+	expect(organizationLinks(dist, "brechas/shared")).toEqual(labels);
+	for (const [id, label] of labels) {
+		expect(organizationLinks(dist, `brechas/solo-${id}`)).toEqual([
+			[id, label],
+		]);
+		const { html } = page(dist, `organizaciones/${id}`);
+		expect(html).toContain(`<title>${label} | brechas.cl</title>`);
+		expect(html).toContain(
+			`name="description" content="Incidentes vinculados a ${label} con impacto documentado en personas en Chile."`,
+		);
+		expect(html.match(/<h1\b[^>]*>([^<]+)<\/h1>/)?.[1].trim()).toBe(label);
+		expect(html.match(/href="\/brechas\/[^"/]+\/"/g)).toEqual([
+			'href="/brechas/shared/"',
+			`href="/brechas/solo-${id}/"`,
+		]);
+		expect(html).toContain("Red Ficticia (Chile) y Red Ficticia (Uruguay)");
+		expect(html).toContain(`>${label}</p>`);
+	}
+}, 60_000);
+
+test("only public namesakes require a qualifier, using sector and then public slug to break ties", () => {
+	const { dist, build } = createAstroSite();
+	const network = {
+		...organization,
+		name: "Red Ficticia",
+		country: "Chile",
+		sector: "Cultura",
+	};
+	const data = registrySchema.parse({
+		organizations: [
+			{ ...network, id: "red-a" },
+			{ ...network, id: "red-b" },
+			{ ...network, id: "red-c", sector: "Educación" },
+			{ ...network, id: "taller", name: "Taller Ficticio" },
+			{ ...network, id: "taller-omitido", name: "Taller Ficticio" },
+		],
+		sources,
+		incidents: [
+			{
+				...incident,
+				publicCopy,
+				organizationIds: ["red-a", "red-b", "red-c", "taller"],
+			},
+		],
+	});
+	data.incidents[0] = syntheticAuthorization(data.incidents[0], data);
+	build(data);
+	const labels = [
+		["red-a", "Red Ficticia (Chile, Cultura, red-a)"],
+		["red-b", "Red Ficticia (Chile, Cultura, red-b)"],
+		["red-c", "Red Ficticia (Chile, Educación)"],
+		["taller", "Taller Ficticio"],
+	];
+	expect(organizationLinks(dist, "organizaciones")).toEqual(labels);
+	expect(organizationLinks(dist, "brechas/synthetic-incident")).toEqual(labels);
+	const { html } = page(dist, "organizaciones/taller");
+	expect(html).toContain("<title>Taller Ficticio | brechas.cl</title>");
+	expect(html).not.toMatch(/Taller Ficticio \(|taller-omitido/);
 }, 60_000);
 
 test("each organization has a unique history by publication date, with the risk to people for each case", () => {

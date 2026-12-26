@@ -34,4 +34,8 @@ const { label, id } = Astro.props;
     color: var(--foreground);
     font: inherit;
   }
+
+  div > :global(select) {
+    padding-inline: min(var(--space-3), 4%);
+  }
 </style>

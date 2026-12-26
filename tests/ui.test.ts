@@ -27,6 +27,11 @@ test("a layout without destinations does not show empty navigation", async () =>
 });
 
 test("controls have visible labels, with no search parameters or default submission", async () => {
+	const form = html.match(/<form\b[\s\S]*?<\/form>/)?.[0] ?? "";
+	const firstSubmit =
+		form.match(/<(?:button|input)\b[^>]*\stype="submit"[^>]*>/)?.[0] ?? "";
+	expect(firstSubmit).toMatch(/\sdisabled\b/);
+	expect(firstSubmit).toMatch(/\shidden\b/);
 	const controls = [...html.matchAll(/<(?:input|select)\b([^>]+)>/g)];
 	expect(controls).toHaveLength(3);
 	for (const [, attributes] of controls) {

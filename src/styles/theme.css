@@ -44,7 +44,7 @@
   --space-5: 1.5rem;
   --space-6: 2rem;
   --space-7: 3rem;
-  --gutter: clamp(1rem, 5vw, 4rem);
+  --gutter: min(5vw, 4rem);
   --radius-small: 0.125rem;
   --radius: 0.25rem;
   --page-width: 70rem;
